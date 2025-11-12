@@ -8,8 +8,6 @@ import {
   X,
   Check,
   CheckCheck,
-  Image as ImageIcon,
-  File,
   User,
   Users,
   Hash
@@ -80,7 +78,7 @@ export const TeamChat: React.FC<TeamChatProps> = ({
     }
   ]);
 
-  const [channels, setChannels] = useState<Channel[]>([
+  const [channels] = useState<Channel[]>([
     { id: '1', name: 'Geral', type: 'channel', unread: 0, members: 45 },
     { id: '2', name: 'Projeto Alpha', type: 'channel', unread: 3, members: 12, lastMessage: 'Nova tarefa adicionada' },
     { id: '3', name: 'Maria Silva', type: 'direct', unread: 1 },

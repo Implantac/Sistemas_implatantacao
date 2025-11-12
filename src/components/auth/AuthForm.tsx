@@ -37,9 +37,10 @@ export const AuthForm: React.FC<AuthFormProps> = ({ onSuccess }) => {
         await resetPassword(email);
         setSuccess('Email de recuperação enviado! Verifique sua caixa de entrada.');
       }
-    } catch (err: any) {
-      setError(err.message || 'Ocorreu um erro. Tente novamente.');
-      showError('Erro', err.message || 'Ocorreu um erro. Tente novamente.');
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : 'Ocorreu um erro. Tente novamente.';
+      setError(errorMessage);
+      showError('Erro', errorMessage);
     } finally {
       setLoading(false);
     }

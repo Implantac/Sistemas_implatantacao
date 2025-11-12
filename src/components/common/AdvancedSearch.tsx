@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Filter, X, Calendar, Users, Building2, Tag, FileText, CheckSquare, AlertTriangle, Command } from 'lucide-react';
+import { Search, X, Users, Building2, FileText, CheckSquare, AlertTriangle, Command } from 'lucide-react';
 import { useData } from '../../contexts/DataContext';
 import { useDebounce } from '../../hooks/useDebounce';
 import { VirtualizedList } from './VirtualizedList';
@@ -9,7 +9,7 @@ interface SearchResult {
   type: 'project' | 'task' | 'company' | 'user' | 'risk' | 'document';
   title: string;
   description: string;
-  metadata: Record<string, any>;
+  metadata: Record<string, unknown>;
   relevance: number;
   category: string;
 }
@@ -37,7 +37,7 @@ export const AdvancedSearch: React.FC<AdvancedSearchProps> = ({ isOpen, onClose,
     } else {
       setResults([]);
     }
-  }, [debouncedSearchTerm, selectedTypes, selectedCategory]);
+  }, [debouncedSearchTerm, selectedTypes, selectedCategory, projects, tasks, companies, users, risks]);
 
   const performSearch = async () => {
     setIsSearching(true);
@@ -48,7 +48,7 @@ export const AdvancedSearch: React.FC<AdvancedSearchProps> = ({ isOpen, onClose,
     const term = debouncedSearchTerm.toLowerCase();
 
     // Enhanced search with better relevance scoring
-    const searchInData = (data: any[], type: SearchResult['type'], searchFields: string[], categoryField?: string) => {
+    const searchInData = (data: Array<Record<string, unknown>>, type: SearchResult['type'], searchFields: string[], categoryField?: string) => {
       data.forEach(item => {
         const relevance = calculateRelevance(term, searchFields.map(field => getNestedValue(item, field)));
         
@@ -107,11 +107,16 @@ export const AdvancedSearch: React.FC<AdvancedSearchProps> = ({ isOpen, onClose,
     setIsSearching(false);
   };
 
-  const getNestedValue = (obj: any, path: string): string => {
-    return path.split('.').reduce((current, key) => current?.[key], obj) || '';
+  const getNestedValue = (obj: Record<string, unknown>, path: string): string => {
+    return path.split('.').reduce((current: unknown, key: string) => {
+      if (current && typeof current === 'object' && key in current) {
+        return (current as Record<string, unknown>)[key];
+      }
+      return undefined;
+    }, obj as unknown) as string || '';
   };
 
-  const extractMetadata = (item: any, type: SearchResult['type']): Record<string, any> => {
+  const extractMetadata = (item: Record<string, unknown>, type: SearchResult['type']): Record<string, unknown> => {
     switch (type) {
       case 'project':
         return {
@@ -205,7 +210,7 @@ export const AdvancedSearch: React.FC<AdvancedSearchProps> = ({ isOpen, onClose,
     return labels[type] || 'Item';
   };
 
-  const renderSearchResult = (result: SearchResult, index: number) => (
+  const renderSearchResult = (result: SearchResult) => (
     <div
       className="p-4 border border-gray-200 dark:border-gray-600 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-700 cursor-pointer transition-all duration-300 hover:shadow-lg hover:scale-[1.02] mx-4"
       onClick={() => onResultClick(result)}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Trash2, Archive, Edit, Download } from 'lucide-react';
+import { Trash2, Archive, Download } from 'lucide-react';
 
 interface BulkAction {
   id: string;

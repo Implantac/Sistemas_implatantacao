@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Filter, X, Calendar, Search } from 'lucide-react';
+import { Filter } from 'lucide-react';
 
 interface FilterOption {
   key: string;
@@ -11,7 +11,7 @@ interface FilterOption {
 
 interface AdvancedFiltersProps {
   filters: FilterOption[];
-  onFiltersChange: (filters: Record<string, any>) => void;
+  onFiltersChange: (filters: Record<string, unknown>) => void;
   onReset: () => void;
   className?: string;
 }
@@ -22,11 +22,11 @@ export const AdvancedFilters: React.FC<AdvancedFiltersProps> = ({
   onReset,
   className = ''
 }) => {
-  const [filterValues, setFilterValues] = useState<Record<string, any>>({});
+  const [filterValues, setFilterValues] = useState<Record<string, unknown>>({});
   const [isOpen, setIsOpen] = useState(false);
-  const [savedFilters, setSavedFilters] = useState<Array<{name: string, filters: Record<string, any>}>>([]);
+  const [savedFilters, setSavedFilters] = useState<Array<{name: string, filters: Record<string, unknown>}>>([]);
 
-  const handleFilterChange = (key: string, value: any) => {
+  const handleFilterChange = (key: string, value: unknown) => {
     const newFilters = { ...filterValues, [key]: value };
     setFilterValues(newFilters);
     onFiltersChange(newFilters);
@@ -44,7 +44,7 @@ export const AdvancedFilters: React.FC<AdvancedFiltersProps> = ({
     }
   };
 
-  const loadSavedFilters = (savedFilter: {name: string, filters: Record<string, any>}) => {
+  const loadSavedFilters = (savedFilter: {name: string, filters: Record<string, unknown>}) => {
     setFilterValues(savedFilter.filters);
     onFiltersChange(savedFilter.filters);
   };

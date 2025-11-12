@@ -29,7 +29,7 @@ function App() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
-  const handleLogin = (user: any) => {
+  const handleLogin = (user: { name: string; email: string; role: string }) => {
     setIsLoading(true);
     setCurrentUser(user);
     setTimeout(() => {

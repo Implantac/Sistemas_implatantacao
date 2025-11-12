@@ -1,15 +1,12 @@
 import React, { useState } from 'react';
 import {
-  Play,
   Plus,
   Trash2,
   Save,
   Settings,
-  Zap,
   Clock,
   Mail,
   Bell,
-  CheckCircle,
   AlertTriangle,
   GitBranch,
   Calendar,
@@ -24,7 +21,7 @@ interface WorkflowNode {
   type: 'trigger' | 'condition' | 'action' | 'delay';
   label: string;
   icon: React.ReactNode;
-  config: Record<string, any>;
+  config: Record<string, unknown>;
   position: { x: number; y: number };
 }
 

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Shield, Search, Filter, Download, Eye, User, Calendar, Activity, Plus, Edit, Trash2, LogIn } from 'lucide-react';
+import { Shield, Search, Download, Eye, User, Calendar, Activity, Plus, Edit, Trash2, LogIn } from 'lucide-react';
 import { auditLogs, users } from '../../data/mockData';
 
 export const AuditLogs: React.FC = () => {

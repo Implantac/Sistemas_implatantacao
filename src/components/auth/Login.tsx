@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Eye, EyeOff, Lock, Mail, Shield, AlertCircle } from 'lucide-react';
 
 interface LoginProps {
-  onLogin: (user: any) => void;
+  onLogin: (user: { name: string; email: string; role: string }) => void;
 }
 
 export const Login: React.FC<LoginProps> = ({ onLogin }) => {
