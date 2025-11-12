@@ -37,21 +37,26 @@ export const api = {
     },
 
     async create(company: Omit<Company, 'id' | 'createdAt' | 'updatedAt'>): Promise<Company> {
+      const insertData = {
+        name: company.name,
+        fantasy_name: company.fantasyName,
+        cnpj: company.cnpj,
+        email: company.email,
+        phone: company.phone,
+        address: company.address,
+        contract_data: company.contractData
+      };
+
       const { data, error } = await supabase
         .from('companies')
-        .insert({
-          name: company.name,
-          fantasy_name: company.fantasyName,
-          cnpj: company.cnpj,
-          email: company.email,
-          phone: company.phone,
-          address: company.address,
-          contract_data: company.contractData
-        })
+        .insert(insertData)
         .select()
         .single();
 
-      if (error) throw error;
+      if (error) {
+        console.error('Error creating company:', error);
+        throw new Error(error.message || 'Failed to create company');
+      }
       return this.mapCompany(data);
     },
 
@@ -73,7 +78,10 @@ export const api = {
         .select()
         .single();
 
-      if (error) throw error;
+      if (error) {
+        console.error('Error updating company:', error);
+        throw new Error(error.message || 'Failed to update company');
+      }
       return this.mapCompany(data);
     },
 
