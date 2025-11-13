@@ -2,6 +2,98 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Light mode text improvements */
+@layer base {
+  /* Better text colors for light mode */
+  .light,
+  :root:not(.dark) {
+    color-scheme: light;
+  }
+
+  .dark {
+    color-scheme: dark;
+  }
+}
+
+@layer components {
+  /* Enhanced button styles for light mode */
+  .btn-light {
+    @apply bg-white hover:bg-gray-50 text-gray-900 border-2 border-gray-300 hover:border-gray-400 font-semibold shadow-sm;
+  }
+
+  .btn-light-primary {
+    @apply bg-primary-700 hover:bg-primary-800 text-white font-semibold shadow-md hover:shadow-lg;
+  }
+
+  .btn-light-accent {
+    @apply bg-accent-600 hover:bg-accent-700 text-white font-semibold shadow-md hover:shadow-lg;
+  }
+
+  .btn-light-success {
+    @apply bg-success hover:bg-success-dark text-white font-semibold shadow-md hover:shadow-lg;
+  }
+
+  .btn-light-danger {
+    @apply bg-danger hover:bg-danger-dark text-white font-semibold shadow-md hover:shadow-lg;
+  }
+
+  /* Enhanced text colors for light mode */
+  .text-light-primary {
+    @apply text-gray-900;
+  }
+
+  .text-light-secondary {
+    @apply text-gray-700;
+  }
+
+  .text-light-muted {
+    @apply text-gray-600;
+  }
+
+  .text-light-subtle {
+    @apply text-gray-500;
+  }
+
+  /* Card styles for light mode */
+  .card-light {
+    @apply bg-white border-2 border-gray-200 shadow-md;
+  }
+
+  .card-light-hover {
+    @apply hover:border-gray-300 hover:shadow-lg transition-all duration-200;
+  }
+
+  /* Input styles for light mode */
+  .input-light {
+    @apply bg-white border-2 border-gray-300 text-gray-900 placeholder-gray-500 focus:border-accent-600 focus:ring-4 focus:ring-accent-100;
+  }
+
+  /* Badge styles for light mode */
+  .badge-light {
+    @apply bg-gray-100 text-gray-800 border border-gray-300 font-medium;
+  }
+
+  .badge-light-primary {
+    @apply bg-primary-100 text-primary-800 border border-primary-300 font-medium;
+  }
+
+  .badge-light-accent {
+    @apply bg-accent-100 text-accent-900 border border-accent-300 font-medium;
+  }
+
+  .badge-light-success {
+    @apply bg-success-100 text-success-dark border border-success-dark/30 font-medium;
+  }
+
+  .badge-light-warning {
+    @apply bg-warning-100 text-warning-dark border border-warning-dark/30 font-medium;
+  }
+
+  .badge-light-danger {
+    @apply bg-danger-100 text-danger-dark border border-danger-dark/30 font-medium;
+  }
+}
+
 /* Enhanced animations */
 @keyframes slideInFromLeft {
   from { transform: translateX(-100%); opacity: 0; }

@@ -22,17 +22,17 @@ export const Button: React.FC<ButtonProps> = ({
   const getVariantClasses = () => {
     switch (variant) {
       case 'secondary':
-        return 'bg-gradient-to-r from-gray-100 to-gray-200 text-gray-700 hover:from-gray-200 hover:to-gray-300 dark:from-gray-700 dark:to-gray-600 dark:text-gray-300 dark:hover:from-gray-600 dark:hover:to-gray-500 shadow-lg hover:shadow-xl';
+        return 'bg-white text-gray-800 border-2 border-gray-300 hover:bg-gray-50 hover:border-gray-400 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600 dark:hover:bg-gray-600 shadow-md hover:shadow-lg';
       case 'danger':
-        return 'bg-gradient-to-r from-red-500 to-red-600 text-white hover:from-red-600 hover:to-red-700 shadow-lg hover:shadow-xl';
+        return 'bg-gradient-to-r from-danger to-danger-dark text-white hover:from-danger-dark hover:to-danger shadow-md hover:shadow-lg';
       case 'success':
-        return 'bg-gradient-to-r from-green-500 to-green-600 text-white hover:from-green-600 hover:to-green-700 shadow-lg hover:shadow-xl';
+        return 'bg-gradient-to-r from-success to-success-dark text-white hover:from-success-dark hover:to-success shadow-md hover:shadow-lg';
       case 'warning':
-        return 'bg-gradient-to-r from-yellow-500 to-yellow-600 text-white hover:from-yellow-600 hover:to-yellow-700 shadow-lg hover:shadow-xl';
+        return 'bg-gradient-to-r from-warning to-warning-dark text-white hover:from-warning-dark hover:to-warning shadow-md hover:shadow-lg';
       case 'ghost':
-        return 'text-gray-600 hover:bg-gradient-to-r hover:from-gray-100 hover:to-gray-200 dark:text-gray-300 dark:hover:from-gray-700 dark:hover:to-gray-600 hover:shadow-lg';
+        return 'text-gray-700 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-gray-100 hover:shadow-md';
       default:
-        return 'bg-gradient-to-r from-accent to-accent-dark text-white hover:from-accent-dark hover:to-accent shadow-lg hover:shadow-xl';
+        return 'bg-gradient-to-r from-accent-600 to-accent-700 text-white hover:from-accent-700 hover:to-accent-800 shadow-md hover:shadow-xl';
     }
   };
 

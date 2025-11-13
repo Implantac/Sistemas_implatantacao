@@ -30,13 +30,13 @@ export const Card: React.FC<CardProps> = ({
 
   return (
     <div
-      className={`bg-white/90 dark:bg-gray-800/90 backdrop-blur-sm rounded-2xl border border-gray-200/50 dark:border-gray-700/50 shadow-soft ${getPaddingClasses()} ${
-        hover ? 'card-hover hover:border-accent/30 hover:shadow-strong' : ''
+      className={`bg-white dark:bg-gray-800/90 backdrop-blur-sm rounded-2xl border-2 border-gray-200 dark:border-gray-700/50 shadow-lg ${getPaddingClasses()} ${
+        hover ? 'card-hover hover:border-accent-500/50 dark:hover:border-accent/30 hover:shadow-xl' : ''
       } ${onClick ? 'cursor-pointer interactive' : ''} ${className} relative overflow-hidden group`}
       onClick={onClick}
     >
       {/* Subtle background pattern */}
-      <div className="absolute inset-0 bg-gradient-to-br from-transparent via-transparent to-gray-50/30 dark:to-gray-700/10 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+      <div className="absolute inset-0 bg-gradient-to-br from-transparent via-transparent to-gray-100/40 dark:to-gray-700/10 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
       
       {/* Content */}
       <div className="relative z-10">
