@@ -2,6 +2,8 @@
 
 Sistema completo de gestão empresarial (ERP) com arquitetura multi-tenant, desenvolvido com React, TypeScript e Supabase.
 
+> 🚀 **[Guia Rápido de 5 Minutos](./QUICK_START.md)** | 📚 [Documentação Completa](./SUPABASE_SETUP.md) | 🎯 [150+ Features](./FEATURES.md)
+
 ## 🚀 Funcionalidades Principais
 
 ### 📊 Gestão de Empresas
@@ -69,12 +71,16 @@ cd project
 npm install
 ```
 
-2. **Configure o Supabase**:
-   - Leia `SUPABASE_SETUP.md` para instruções detalhadas
-   - Configure `.env` com suas credenciais
-   - Execute as migrações do banco de dados
+2. **Configure o Supabase** (5 minutos):
+   - 🚀 **Iniciante?** Siga o [Guia Rápido](./QUICK_START.md)
+   - 📚 **Avançado?** Leia [SUPABASE_SETUP.md](./SUPABASE_SETUP.md)
 
-3. **Inicie o desenvolvimento**:
+3. **Verifique a configuração**:
+```bash
+npm run check-setup
+```
+
+4. **Inicie o desenvolvimento**:
 ```bash
 npm run dev
 ```
@@ -115,9 +121,51 @@ O build está otimizado com:
 
 ## 📊 Scripts Disponíveis
 
+### Desenvolvimento
 ```bash
-npm run dev      # Servidor de desenvolvimento
-npm run build    # Build otimizado para produção
+npm run dev          # Inicia servidor de desenvolvimento
+npm run build        # Build de produção
+npm run preview      # Preview do build
+npm run lint         # Verifica código com ESLint
+```
+
+### Configuração e Manutenção
+```bash
+npm run check-setup  # Verifica configuração do Supabase
+npm run seed         # Popula banco com dados de exemplo
+```
+
+## 🔍 Verificação de Setup
+
+O projeto inclui ferramentas para verificar se tudo está configurado corretamente:
+
+```bash
+npm run check-setup
+```
+
+Exemplo de saída:
+```
+============================================================
+RELATÓRIO DE CONFIGURAÇÃO DO SUPABASE
+============================================================
+
+Status:
+  Conectado: ✅
+  Tabelas criadas: ✅
+  Possui dados: ✅
+
+============================================================
+
+✅ Tudo pronto! Você pode iniciar o servidor com: npm run dev
+```
+
+### Diagnóstico de Problemas
+
+Se encontrar erros, o script mostrará instruções específicas:
+
+- ❌ **Credenciais inválidas**: Verifique o arquivo `.env`
+- ❌ **Tabelas ausentes**: Execute as migrações SQL
+- ⚠️ **Sem dados**: Execute `npm run seed` para popular
 npm run preview  # Preview da build de produção
 npm run lint     # Análise de código com ESLint
 ```
