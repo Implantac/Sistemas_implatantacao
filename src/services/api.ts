@@ -43,8 +43,8 @@ export const api = {
         cnpj: company.cnpj,
         email: company.email,
         phone: company.phone,
-        address: company.address,
-        contract_data: company.contractData
+        address: company.address || {},
+        contract_data: company.contractData || {}
       };
 
       const { data, error } = await supabase
@@ -55,6 +55,7 @@ export const api = {
 
       if (error) {
         console.error('Error creating company:', error);
+        console.error('Insert data:', insertData);
         throw new Error(error.message || 'Failed to create company');
       }
       return this.mapCompany(data);

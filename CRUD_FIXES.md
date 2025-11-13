@@ -341,3 +341,119 @@ dist/assets/index.js            678.44 kB │ gzip: 124.30 kB
 **Data de Conclusão**: 2025-11-13
 
 **Versão**: 1.0.1
+
+
+## 🔄 Atualização - Correção do Formulário de Empresas
+
+### Data: 2025-11-13 (Atualização 2)
+
+### Problema Adicional Identificado
+
+Após a primeira correção dos CRUDs, o cadastro de empresas ainda apresentava erro devido a:
+
+1. **Inicialização incorreta do formulário**
+   - `company?.address.street` causava erro quando company era undefined
+   - Faltava optional chaining duplo: `company?.address?.street`
+
+2. **Validações muito restritivas**
+   - Campos de endereço e contrato marcados como obrigatórios
+   - Dificultava cadastro rápido de empresas
+
+### Correções Implementadas
+
+#### 1. Formulário de Empresa (`CompanyForm.tsx`)
+
+**ANTES**:
+```typescript
+address: {
+  street: company?.address.street || '',  // ❌ ERRO!
+  // ...
+}
+```
+
+**DEPOIS**:
+```typescript
+address: {
+  street: company?.address?.street || '',  // ✅ CORRETO
+  // ...
+}
+```
+
+#### 2. Campos Tornados Opcionais
+
+Removido `required` dos seguintes campos:
+- ✅ Logradouro
+- ✅ Cidade
+- ✅ Estado
+- ✅ CEP
+- ✅ Data de Início do Contrato
+- ✅ Data de Término do Contrato
+- ✅ Valor do Contrato
+- ✅ Status do Contrato
+
+#### 3. API de Empresas (`api.ts`)
+
+Adicionado fallback para objetos vazios:
+
+```typescript
+address: company.address || {},
+contract_data: company.contractData || {}
+```
+
+### Campos Obrigatórios (Mínimo para Cadastro)
+
+Agora apenas estes campos são obrigatórios:
+- ✅ Razão Social
+- ✅ Nome Fantasia
+- ✅ CNPJ
+- ✅ Email
+- ✅ Telefone
+
+### Teste de Cadastro Mínimo
+
+Você pode criar uma empresa apenas com:
+
+```typescript
+{
+  name: "Empresa Teste LTDA",
+  fantasyName: "Empresa Teste",
+  cnpj: "12.345.678/0001-90",
+  email: "contato@empresa.com",
+  phone: "(11) 98765-4321"
+}
+```
+
+Endereço e contrato são opcionais e podem ser preenchidos depois.
+
+### Build Status Atualizado
+
+```bash
+✓ 1857 modules transformed
+✓ built in 14.28s
+
+dist/index.html                   2.84 kB │ gzip:   0.96 kB
+dist/assets/index.css            68.99 kB │ gzip:  10.50 kB
+dist/assets/index.js            678.09 kB │ gzip: 124.28 kB
+```
+
+✅ **Build concluído com sucesso**
+
+### Logs de Debug Adicionados
+
+Para facilitar troubleshooting, foram adicionados logs:
+
+```typescript
+if (error) {
+  console.error('Error creating company:', error);
+  console.error('Insert data:', insertData);
+  throw new Error(error.message || 'Failed to create company');
+}
+```
+
+---
+
+**Status Final**: ✅ **TODOS OS CRUDS E FORMULÁRIOS CORRIGIDOS**
+
+**Última Atualização**: 2025-11-13
+
+**Versão**: 1.0.2

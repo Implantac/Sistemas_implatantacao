@@ -18,16 +18,16 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({ company, onSave, onCan
     email: company?.email || '',
     phone: company?.phone || '',
     address: {
-      street: company?.address.street || '',
-      city: company?.address.city || '',
-      state: company?.address.state || '',
-      zipCode: company?.address.zipCode || ''
+      street: company?.address?.street || '',
+      city: company?.address?.city || '',
+      state: company?.address?.state || '',
+      zipCode: company?.address?.zipCode || ''
     },
     contractData: {
-      startDate: company?.contractData.startDate || '',
-      endDate: company?.contractData.endDate || '',
-      value: company?.contractData.value || 0,
-      status: company?.contractData.status || 'active' as const
+      startDate: company?.contractData?.startDate || '',
+      endDate: company?.contractData?.endDate || '',
+      value: company?.contractData?.value || 0,
+      status: (company?.contractData?.status || 'active') as const
     }
   });
 
@@ -44,13 +44,7 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({ company, onSave, onCan
     if (!formData.cnpj.trim()) newErrors.cnpj = 'CNPJ é obrigatório';
     if (!formData.email.trim()) newErrors.email = 'Email é obrigatório';
     if (!formData.phone.trim()) newErrors.phone = 'Telefone é obrigatório';
-    if (!formData.address.street.trim()) newErrors.street = 'Logradouro é obrigatório';
-    if (!formData.address.city.trim()) newErrors.city = 'Cidade é obrigatória';
-    if (!formData.address.state.trim()) newErrors.state = 'Estado é obrigatório';
-    if (!formData.address.zipCode.trim()) newErrors.zipCode = 'CEP é obrigatório';
-    if (!formData.contractData.startDate) newErrors.startDate = 'Data de início é obrigatória';
-    if (!formData.contractData.endDate) newErrors.endDate = 'Data de término é obrigatória';
-    if (formData.contractData.value <= 0) newErrors.value = 'Valor do contrato deve ser maior que zero';
+    // Endereço e contrato são opcionais
 
     // Validar email
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -58,7 +52,7 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({ company, onSave, onCan
       newErrors.email = 'Email inválido';
     }
 
-    // Validar datas
+    // Validar datas apenas se ambas forem preenchidas
     if (formData.contractData.startDate && formData.contractData.endDate) {
       if (new Date(formData.contractData.startDate) >= new Date(formData.contractData.endDate)) {
         newErrors.endDate = 'Data de término deve ser posterior à data de início';
@@ -252,11 +246,10 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({ company, onSave, onCan
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="md:col-span-2">
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Logradouro *
+                Logradouro
               </label>
               <input
                 type="text"
-                required
                 value={formData.address.street}
                 onChange={(e) => handleAddressChange('street', e.target.value)}
                 className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-accent focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-white ${
@@ -267,11 +260,10 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({ company, onSave, onCan
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Cidade *
+                Cidade
               </label>
               <input
                 type="text"
-                required
                 value={formData.address.city}
                 onChange={(e) => handleAddressChange('city', e.target.value)}
                 className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-accent focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-white ${
@@ -282,11 +274,10 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({ company, onSave, onCan
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Estado *
+                Estado
               </label>
               <input
                 type="text"
-                required
                 value={formData.address.state}
                 onChange={(e) => handleAddressChange('state', e.target.value)}
                 className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-accent focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-white ${
@@ -297,11 +288,10 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({ company, onSave, onCan
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                CEP *
+                CEP
               </label>
               <input
                 type="text"
-                required
                 value={formData.address.zipCode}
                 onChange={(e) => handleAddressChange('zipCode', e.target.value)}
                 placeholder="00000-000"
@@ -323,11 +313,10 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({ company, onSave, onCan
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Data de Início *
+                Data de Início
               </label>
               <input
                 type="date"
-                required
                 value={formData.contractData.startDate}
                 onChange={(e) => handleContractChange('startDate', e.target.value)}
                 className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-accent focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-white ${
@@ -338,11 +327,10 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({ company, onSave, onCan
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Data de Término *
+                Data de Término
               </label>
               <input
                 type="date"
-                required
                 value={formData.contractData.endDate}
                 onChange={(e) => handleContractChange('endDate', e.target.value)}
                 className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-accent focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-white ${
@@ -353,11 +341,10 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({ company, onSave, onCan
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Valor do Contrato *
+                Valor do Contrato
               </label>
               <input
                 type="number"
-                required
                 min="0"
                 step="0.01"
                 value={formData.contractData.value}
@@ -370,10 +357,9 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({ company, onSave, onCan
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Status *
+                Status
               </label>
               <select
-                required
                 value={formData.contractData.status}
                 onChange={(e) => handleContractChange('status', e.target.value)}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-accent focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
