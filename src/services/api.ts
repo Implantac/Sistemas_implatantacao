@@ -265,76 +265,77 @@ export const api = {
           description: project.description,
           company_id: project.companyId,
           status: project.status,
-          progress: project.progress,
+          progress: project.progress || 0,
           start_date: project.startDate,
           end_date: project.endDate,
-          budget: project.budget,
-          spent: project.spent,
-          manager_id: project.manager.id,
-          phases: project.phases
+          budget: project.budget || 0,
+          spent: project.spent || 0,
+          manager_id: project.manager?.id || null,
+          phases: project.phases || []
         })
-        .select(`
-          *,
-          manager:manager_id(*),
-          team:project_team(user:user_id(*))
-        `)
+        .select()
         .single();
 
-      if (error) throw error;
+      if (error) {
+        console.error('Error creating project:', error);
+        throw new Error(error.message || 'Failed to create project');
+      }
 
-      if (project.team.length > 0) {
+      if (project.team && project.team.length > 0) {
         const teamInserts = project.team.map(member => ({
           project_id: data.id,
           user_id: member.id
         }));
 
-        await supabase.from('project_team').insert(teamInserts);
+        const { error: teamError } = await supabase.from('project_team').insert(teamInserts);
+        if (teamError) console.error('Error adding team members:', teamError);
       }
 
-      return this.mapProject(data);
+      const fullProject = await this.getById(data.id);
+      return fullProject!;
     },
 
     async update(id: string, project: Partial<Project>): Promise<Project> {
       const updateData: any = { updated_at: new Date().toISOString() };
 
-      if (project.name) updateData.name = project.name;
-      if (project.description) updateData.description = project.description;
-      if (project.status) updateData.status = project.status;
+      if (project.name !== undefined) updateData.name = project.name;
+      if (project.description !== undefined) updateData.description = project.description;
+      if (project.status !== undefined) updateData.status = project.status;
       if (project.progress !== undefined) updateData.progress = project.progress;
-      if (project.startDate) updateData.start_date = project.startDate;
-      if (project.endDate) updateData.end_date = project.endDate;
+      if (project.startDate !== undefined) updateData.start_date = project.startDate;
+      if (project.endDate !== undefined) updateData.end_date = project.endDate;
       if (project.budget !== undefined) updateData.budget = project.budget;
       if (project.spent !== undefined) updateData.spent = project.spent;
-      if (project.manager) updateData.manager_id = project.manager.id;
-      if (project.phases) updateData.phases = project.phases;
+      if (project.manager !== undefined) updateData.manager_id = project.manager?.id || null;
+      if (project.phases !== undefined) updateData.phases = project.phases;
 
-      const { data, error } = await supabase
+      const { error } = await supabase
         .from('projects')
         .update(updateData)
-        .eq('id', id)
-        .select(`
-          *,
-          manager:manager_id(*),
-          team:project_team(user:user_id(*))
-        `)
-        .single();
+        .eq('id', id);
 
-      if (error) throw error;
+      if (error) {
+        console.error('Error updating project:', error);
+        throw new Error(error.message || 'Failed to update project');
+      }
 
-      if (project.team) {
-        await supabase.from('project_team').delete().eq('project_id', id);
+      if (project.team !== undefined) {
+        const { error: deleteError } = await supabase.from('project_team').delete().eq('project_id', id);
+        if (deleteError) console.error('Error deleting team:', deleteError);
 
-        if (project.team.length > 0) {
+        if (project.team && project.team.length > 0) {
           const teamInserts = project.team.map(member => ({
             project_id: id,
             user_id: member.id
           }));
 
-          await supabase.from('project_team').insert(teamInserts);
+          const { error: insertError } = await supabase.from('project_team').insert(teamInserts);
+          if (insertError) console.error('Error inserting team:', insertError);
         }
       }
 
-      return this.mapProject(data);
+      const updatedProject = await this.getById(id);
+      return updatedProject!;
     },
 
     async delete(id: string): Promise<void> {
@@ -407,58 +408,57 @@ export const api = {
           description: task.description,
           status: task.status,
           priority: task.priority,
-          assignee_id: task.assignee.id,
-          reporter_id: task.reporter.id,
+          assignee_id: task.assignee?.id || null,
+          reporter_id: task.reporter?.id || null,
           due_date: task.dueDate,
-          project_id: task.projectId,
-          phase_id: task.phaseId,
-          progress: task.progress,
-          tags: task.tags,
-          attachments: task.attachments,
-          estimated_hours: task.estimatedHours,
-          actual_hours: task.actualHours
+          project_id: task.projectId || null,
+          phase_id: task.phaseId || null,
+          progress: task.progress || 0,
+          tags: task.tags || [],
+          attachments: task.attachments || [],
+          estimated_hours: task.estimatedHours || 0,
+          actual_hours: task.actualHours || 0
         })
-        .select(`
-          *,
-          assignee:assignee_id(*),
-          reporter:reporter_id(*),
-          comments:task_comments(*, author:author_id(*))
-        `)
+        .select()
         .single();
 
-      if (error) throw error;
-      return this.mapTask(data);
+      if (error) {
+        console.error('Error creating task:', error);
+        throw new Error(error.message || 'Failed to create task');
+      }
+
+      const fullTask = await this.getById(data.id);
+      return fullTask!;
     },
 
     async update(id: string, task: Partial<Task>): Promise<Task> {
       const updateData: any = { updated_at: new Date().toISOString() };
 
-      if (task.title) updateData.title = task.title;
-      if (task.description) updateData.description = task.description;
-      if (task.status) updateData.status = task.status;
-      if (task.priority) updateData.priority = task.priority;
-      if (task.assignee) updateData.assignee_id = task.assignee.id;
-      if (task.dueDate) updateData.due_date = task.dueDate;
+      if (task.title !== undefined) updateData.title = task.title;
+      if (task.description !== undefined) updateData.description = task.description;
+      if (task.status !== undefined) updateData.status = task.status;
+      if (task.priority !== undefined) updateData.priority = task.priority;
+      if (task.assignee !== undefined) updateData.assignee_id = task.assignee?.id || null;
+      if (task.reporter !== undefined) updateData.reporter_id = task.reporter?.id || null;
+      if (task.dueDate !== undefined) updateData.due_date = task.dueDate;
       if (task.progress !== undefined) updateData.progress = task.progress;
-      if (task.tags) updateData.tags = task.tags;
-      if (task.attachments) updateData.attachments = task.attachments;
+      if (task.tags !== undefined) updateData.tags = task.tags;
+      if (task.attachments !== undefined) updateData.attachments = task.attachments;
       if (task.estimatedHours !== undefined) updateData.estimated_hours = task.estimatedHours;
       if (task.actualHours !== undefined) updateData.actual_hours = task.actualHours;
 
-      const { data, error } = await supabase
+      const { error } = await supabase
         .from('tasks')
         .update(updateData)
-        .eq('id', id)
-        .select(`
-          *,
-          assignee:assignee_id(*),
-          reporter:reporter_id(*),
-          comments:task_comments(*, author:author_id(*))
-        `)
-        .single();
+        .eq('id', id);
 
-      if (error) throw error;
-      return this.mapTask(data);
+      if (error) {
+        console.error('Error updating task:', error);
+        throw new Error(error.message || 'Failed to update task');
+      }
+
+      const updatedTask = await this.getById(id);
+      return updatedTask!;
     },
 
     async delete(id: string): Promise<void> {
@@ -529,58 +529,60 @@ export const api = {
     },
 
     async create(risk: Omit<Risk, 'id' | 'createdAt' | 'updatedAt'>): Promise<Risk> {
-      const { data, error } = await supabase
+      const { data, error} = await supabase
         .from('risks')
         .insert({
           title: risk.title,
           description: risk.description,
           level: risk.level,
           status: risk.status,
-          probability: risk.probability,
-          impact: risk.impact,
-          risk_score: risk.riskScore,
-          mitigation: risk.mitigation,
-          action_plan: risk.actionPlan,
-          owner_id: risk.owner.id,
-          project_id: risk.projectId,
-          company_id: risk.companyId
+          probability: risk.probability || 0,
+          impact: risk.impact || 0,
+          risk_score: risk.riskScore || 0,
+          mitigation: risk.mitigation || '',
+          action_plan: risk.actionPlan || '',
+          owner_id: risk.owner?.id || null,
+          project_id: risk.projectId || null,
+          company_id: risk.companyId || null
         })
-        .select(`
-          *,
-          owner:owner_id(*)
-        `)
+        .select()
         .single();
 
-      if (error) throw error;
-      return this.mapRisk(data);
+      if (error) {
+        console.error('Error creating risk:', error);
+        throw new Error(error.message || 'Failed to create risk');
+      }
+
+      const fullRisk = await this.getById(data.id);
+      return fullRisk!;
     },
 
     async update(id: string, risk: Partial<Risk>): Promise<Risk> {
       const updateData: any = { updated_at: new Date().toISOString() };
 
-      if (risk.title) updateData.title = risk.title;
-      if (risk.description) updateData.description = risk.description;
-      if (risk.level) updateData.level = risk.level;
-      if (risk.status) updateData.status = risk.status;
+      if (risk.title !== undefined) updateData.title = risk.title;
+      if (risk.description !== undefined) updateData.description = risk.description;
+      if (risk.level !== undefined) updateData.level = risk.level;
+      if (risk.status !== undefined) updateData.status = risk.status;
       if (risk.probability !== undefined) updateData.probability = risk.probability;
       if (risk.impact !== undefined) updateData.impact = risk.impact;
       if (risk.riskScore !== undefined) updateData.risk_score = risk.riskScore;
-      if (risk.mitigation) updateData.mitigation = risk.mitigation;
-      if (risk.actionPlan) updateData.action_plan = risk.actionPlan;
-      if (risk.owner) updateData.owner_id = risk.owner.id;
+      if (risk.mitigation !== undefined) updateData.mitigation = risk.mitigation;
+      if (risk.actionPlan !== undefined) updateData.action_plan = risk.actionPlan;
+      if (risk.owner !== undefined) updateData.owner_id = risk.owner?.id || null;
 
-      const { data, error } = await supabase
+      const { error } = await supabase
         .from('risks')
         .update(updateData)
-        .eq('id', id)
-        .select(`
-          *,
-          owner:owner_id(*)
-        `)
-        .single();
+        .eq('id', id);
 
-      if (error) throw error;
-      return this.mapRisk(data);
+      if (error) {
+        console.error('Error updating risk:', error);
+        throw new Error(error.message || 'Failed to update risk');
+      }
+
+      const updatedRisk = await this.getById(id);
+      return updatedRisk!;
     },
 
     async delete(id: string): Promise<void> {
@@ -650,30 +652,29 @@ export const api = {
         .from('messages')
         .insert({
           content: message.content,
-          sender_id: message.sender.id,
+          sender_id: message.sender?.id || null,
           type: message.type,
-          project_id: message.projectId,
-          company_id: message.companyId,
-          attachments: message.attachments,
-          is_read: message.isRead,
-          parent_id: message.parentId
+          project_id: message.projectId || null,
+          company_id: message.companyId || null,
+          attachments: message.attachments || [],
+          is_read: message.isRead || false,
+          parent_id: message.parentId || null
         })
-        .select(`
-          *,
-          sender:sender_id(*),
-          recipients:message_recipients(user:user_id(*)),
-          mentions:message_mentions(user:user_id(*))
-        `)
+        .select()
         .single();
 
-      if (error) throw error;
+      if (error) {
+        console.error('Error creating message:', error);
+        throw new Error(error.message || 'Failed to create message');
+      }
 
-      if (message.recipients.length > 0) {
+      if (message.recipients && message.recipients.length > 0) {
         const recipientInserts = message.recipients.map(recipient => ({
           message_id: data.id,
           user_id: recipient.id
         }));
-        await supabase.from('message_recipients').insert(recipientInserts);
+        const { error: recError } = await supabase.from('message_recipients').insert(recipientInserts);
+        if (recError) console.error('Error adding recipients:', recError);
       }
 
       if (message.mentions && message.mentions.length > 0) {
@@ -681,10 +682,12 @@ export const api = {
           message_id: data.id,
           user_id: mention.id
         }));
-        await supabase.from('message_mentions').insert(mentionInserts);
+        const { error: mentError } = await supabase.from('message_mentions').insert(mentionInserts);
+        if (mentError) console.error('Error adding mentions:', mentError);
       }
 
-      return this.mapMessage(data);
+      const fullMessage = await this.getById(data.id);
+      return fullMessage!;
     },
 
     mapMessage(data: any): Message {
