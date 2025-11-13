@@ -11,16 +11,16 @@ interface Column {
   key: string;
   label: string;
   sortable?: boolean;
-  render?: (value: any, row: any) => React.ReactNode;
+  render?: (value: unknown, row: Record<string, unknown>) => React.ReactNode;
 }
 
 interface DataTableProps {
-  data: any[];
+  data: Record<string, unknown>[];
   columns: Column[];
   searchable?: boolean;
   searchPlaceholder?: string;
   itemsPerPage?: number;
-  onRowClick?: (row: any) => void;
+  onRowClick?: (row: Record<string, unknown>) => void;
   loading?: boolean;
   exportable?: boolean;
   onExport?: () => void;

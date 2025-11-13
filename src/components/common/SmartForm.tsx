@@ -9,7 +9,7 @@ interface FormField {
   required?: boolean;
   placeholder?: string;
   options?: Array<{ value: string; label: string }>;
-  validation?: (value: any) => string | undefined;
+  validation?: (value: unknown) => string | undefined;
   autoComplete?: string;
   mask?: string;
 }
@@ -17,8 +17,8 @@ interface FormField {
 interface SmartFormProps {
   title: string;
   fields: FormField[];
-  initialValues?: Record<string, any>;
-  onSubmit: (values: Record<string, any>) => Promise<void> | void;
+  initialValues?: Record<string, unknown>;
+  onSubmit: (values: Record<string, unknown>) => Promise<void> | void;
   onCancel: () => void;
   submitLabel?: string;
   cancelLabel?: string;
@@ -37,7 +37,7 @@ export const SmartForm: React.FC<SmartFormProps> = ({
 }) => {
   const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
 
-  const validateForm = (values: Record<string, any>) => {
+  const validateForm = (values: Record<string, unknown>) => {
     const errors: Record<string, string> = {};
     
     fields.forEach(field => {
@@ -66,7 +66,6 @@ export const SmartForm: React.FC<SmartFormProps> = ({
     setValue,
     setFieldTouched,
     handleSubmit,
-    reset,
     isValid
   } = useForm({
     initialValues,

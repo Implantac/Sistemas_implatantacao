@@ -7,7 +7,7 @@ interface ExportDialogProps {
   isOpen: boolean;
   onClose: () => void;
   title: string;
-  data: any[];
+  data: Record<string, unknown>[];
   filename: string;
 }
 
@@ -20,8 +20,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
 }) => {
   const { showSuccess, showInfo, showError } = useToast();
   const [format, setFormat] = useState<'csv' | 'excel' | 'pdf' | 'json' | 'html'>('csv');
-  const [includeHeaders, setIncludeHeaders] = useState(true);
-  const [selectedFields, setSelectedFields] = useState<string[]>([]);
+  const [includeHeaders] = useState(true);
 
   if (!isOpen) return null;
 
@@ -53,7 +52,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
         showSuccess('Exportação Concluída', `${title} exportado como ${filename}.${format}`);
         onClose();
       }, 1000);
-    } catch (error) {
+    } catch {
       showError('Erro na Exportação', 'Ocorreu um erro ao exportar os dados');
     }
   };
@@ -102,7 +101,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
               {['csv', 'excel', 'pdf', 'json', 'html'].map((formatType) => (
                 <button
                   key={formatType}
-                  onClick={() => setFormat(formatType as any)}
+                  onClick={() => setFormat(formatType as 'csv' | 'excel' | 'pdf' | 'json' | 'html')}
                   className={`flex flex-col items-center p-4 border-2 rounded-xl transition-all duration-300 ${
                     format === formatType
                       ? 'border-accent bg-accent-light'

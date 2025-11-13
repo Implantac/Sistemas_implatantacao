@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Bell, X, CheckCircle, AlertTriangle, Info, Clock } from 'lucide-react';
+import { Bell, X, CheckCircle, AlertTriangle, Info } from 'lucide-react';
 import { useToast } from '../../contexts/ToastContext';
 
 interface SystemNotification {
@@ -55,7 +55,7 @@ export const NotificationSystem: React.FC = () => {
       if (shouldAddNotification) {
         const newNotification: SystemNotification = {
           id: Date.now().toString(),
-          type: ['info', 'warning', 'success'][Math.floor(Math.random() * 3)] as any,
+          type: (['info', 'warning', 'success'][Math.floor(Math.random() * 3)] as 'info' | 'warning' | 'success'),
           title: 'Nova Atividade',
           message: 'Uma nova atividade foi detectada no sistema',
           timestamp: new Date().toISOString(),

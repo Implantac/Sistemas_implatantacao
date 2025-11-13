@@ -32,80 +32,109 @@ export const AdvancedSearch: React.FC<AdvancedSearchProps> = ({ isOpen, onClose,
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
 
   useEffect(() => {
+    const performSearch = async () => {
+      setIsSearching(true);
+
+      await new Promise(resolve => setTimeout(resolve, 200));
+
+      const searchResults: SearchResult[] = [];
+      const term = debouncedSearchTerm.toLowerCase();
+
+      if (selectedTypes.includes('all') || selectedTypes.includes('project')) {
+        projects.forEach(project => {
+          if (project.name.toLowerCase().includes(term)) {
+            searchResults.push({
+              id: project.id,
+              type: 'project',
+              title: project.name,
+              description: project.description || '',
+              metadata: { status: project.status, progress: project.progress },
+              relevance: 1.0,
+              category: 'projects'
+            });
+          }
+        });
+      }
+
+      if (selectedTypes.includes('all') || selectedTypes.includes('task')) {
+        tasks.forEach(task => {
+          if (task.title.toLowerCase().includes(term)) {
+            searchResults.push({
+              id: task.id,
+              type: 'task',
+              title: task.title,
+              description: task.description || '',
+              metadata: { status: task.status, priority: task.priority },
+              relevance: 0.9,
+              category: 'tasks'
+            });
+          }
+        });
+      }
+
+      if (selectedTypes.includes('all') || selectedTypes.includes('company')) {
+        companies.forEach(company => {
+          if (company.name.toLowerCase().includes(term)) {
+            searchResults.push({
+              id: company.id,
+              type: 'company',
+              title: company.name,
+              description: company.fantasyName || '',
+              metadata: { cnpj: company.cnpj },
+              relevance: 0.8,
+              category: 'companies'
+            });
+          }
+        });
+      }
+
+      if (selectedTypes.includes('all') || selectedTypes.includes('user')) {
+        users.forEach(user => {
+          if (user.name.toLowerCase().includes(term)) {
+            searchResults.push({
+              id: user.id,
+              type: 'user',
+              title: user.name,
+              description: user.email || '',
+              metadata: { role: user.role },
+              relevance: 0.7,
+              category: 'users'
+            });
+          }
+        });
+      }
+
+      if (selectedTypes.includes('all') || selectedTypes.includes('risk')) {
+        risks.forEach(risk => {
+          if (risk.title.toLowerCase().includes(term)) {
+            searchResults.push({
+              id: risk.id,
+              type: 'risk',
+              title: risk.title,
+              description: risk.description || '',
+              metadata: { level: risk.level, status: risk.status },
+              relevance: 0.6,
+              category: 'risks'
+            });
+          }
+        });
+      }
+
+      searchResults.sort((a, b) => b.relevance - a.relevance);
+      setResults(searchResults);
+      setIsSearching(false);
+
+      if (debouncedSearchTerm && !searchHistory.includes(debouncedSearchTerm)) {
+        setSearchHistory(prev => [debouncedSearchTerm, ...prev.slice(0, 4)]);
+      }
+    };
+
     if (debouncedSearchTerm.length >= 2) {
       performSearch();
     } else {
       setResults([]);
     }
-  }, [debouncedSearchTerm, selectedTypes, selectedCategory, projects, tasks, companies, users, risks]);
-
-  const performSearch = async () => {
-    setIsSearching(true);
-    
-    await new Promise(resolve => setTimeout(resolve, 200));
-    
-    const searchResults: SearchResult[] = [];
-    const term = debouncedSearchTerm.toLowerCase();
-
-    // Enhanced search with better relevance scoring
-    const searchInData = (data: Array<Record<string, unknown>>, type: SearchResult['type'], searchFields: string[], categoryField?: string) => {
-      data.forEach(item => {
-        const relevance = calculateRelevance(term, searchFields.map(field => getNestedValue(item, field)));
-        
-        if (relevance > 0) {
-          const category = categoryField ? getNestedValue(item, categoryField) : 'general';
-          
-          if (selectedCategory === 'all' || category.toLowerCase().includes(selectedCategory.toLowerCase())) {
-            searchResults.push({
-              id: item.id,
-              type,
-              title: getNestedValue(item, searchFields[0]) || 'Sem título',
-              description: getNestedValue(item, searchFields[1]) || 'Sem descrição',
-              metadata: extractMetadata(item, type),
-              relevance,
-              category
-            });
-          }
-        }
-      });
-    };
-
-    // Search projects
-    if (selectedTypes.includes('all') || selectedTypes.includes('project')) {
-      searchInData(projects, 'project', ['name', 'description', 'manager.name'], 'status');
-    }
-
-    // Search tasks
-    if (selectedTypes.includes('all') || selectedTypes.includes('task')) {
-      searchInData(tasks, 'task', ['title', 'description', 'assignee.name'], 'status');
-    }
-
-    // Search companies
-    if (selectedTypes.includes('all') || selectedTypes.includes('company')) {
-      searchInData(companies, 'company', ['fantasyName', 'name', 'cnpj'], 'contractData.status');
-    }
-
-    // Search users
-    if (selectedTypes.includes('all') || selectedTypes.includes('user')) {
-      searchInData(users, 'user', ['name', 'email', 'role'], 'role');
-    }
-
-    // Search risks
-    if (selectedTypes.includes('all') || selectedTypes.includes('risk')) {
-      searchInData(risks, 'risk', ['title', 'description', 'owner.name'], 'level');
-    }
-
-    // Sort by relevance and limit results
-    searchResults.sort((a, b) => b.relevance - a.relevance);
-    setResults(searchResults.slice(0, 50));
-    
-    // Add to search history
-    if (term.length >= 2 && !searchHistory.includes(term)) {
-      setSearchHistory(prev => [term, ...prev.slice(0, 9)]);
-    }
-    
-    setIsSearching(false);
-  };
+  }, [debouncedSearchTerm, selectedTypes, projects, tasks, companies, users, risks]);
 
   const getNestedValue = (obj: Record<string, unknown>, path: string): string => {
     return path.split('.').reduce((current: unknown, key: string) => {

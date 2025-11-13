@@ -32,27 +32,6 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
     }
   };
 
-  const getColorClasses = () => {
-    switch (color) {
-      case 'success':
-        return 'bg-green-500';
-      case 'warning':
-        return 'bg-yellow-500';
-      case 'danger':
-        return 'bg-red-500';
-      default:
-        return 'bg-accent';
-    }
-  };
-
-  const getBackgroundColor = () => {
-    if (percentage >= 90) return 'bg-green-500';
-    if (percentage >= 70) return 'bg-blue-500';
-    if (percentage >= 50) return 'bg-yellow-500';
-    if (percentage >= 30) return 'bg-orange-500';
-    return 'bg-red-500';
-  };
-
   return (
     <div className={className}>
       {showLabel && (

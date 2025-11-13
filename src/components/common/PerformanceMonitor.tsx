@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Activity, Zap, Clock, Database, Wifi, Server } from 'lucide-react';
+import { Activity, Clock, Database, Wifi, Server } from 'lucide-react';
 
 interface PerformanceMetric {
   name: string;
