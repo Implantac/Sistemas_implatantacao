@@ -92,6 +92,83 @@
   .badge-light-danger {
     @apply bg-danger-100 text-danger-dark border border-danger-dark/30 font-medium;
   }
+
+  /* Enhanced button styles for dark mode */
+  .btn-dark {
+    @apply bg-gray-700 hover:bg-gray-600 text-gray-100 border-2 border-gray-600 hover:border-gray-500 font-semibold shadow-lg;
+  }
+
+  .btn-dark-primary {
+    @apply bg-primary-600 hover:bg-primary-500 text-white font-semibold shadow-lg hover:shadow-xl;
+  }
+
+  .btn-dark-accent {
+    @apply bg-accent-500 hover:bg-accent-400 text-white font-semibold shadow-lg hover:shadow-xl;
+  }
+
+  .btn-dark-success {
+    @apply bg-success-dark hover:bg-success text-white font-semibold shadow-lg hover:shadow-xl;
+  }
+
+  .btn-dark-danger {
+    @apply bg-danger hover:bg-danger-light text-white font-semibold shadow-lg hover:shadow-xl;
+  }
+
+  /* Enhanced text colors for dark mode */
+  .text-dark-primary {
+    @apply text-gray-100;
+  }
+
+  .text-dark-secondary {
+    @apply text-gray-200;
+  }
+
+  .text-dark-muted {
+    @apply text-gray-300;
+  }
+
+  .text-dark-subtle {
+    @apply text-gray-400;
+  }
+
+  /* Card styles for dark mode */
+  .card-dark {
+    @apply bg-gray-800 border-2 border-gray-700 shadow-xl;
+  }
+
+  .card-dark-hover {
+    @apply hover:border-gray-600 hover:shadow-2xl hover:bg-gray-750 transition-all duration-200;
+  }
+
+  /* Input styles for dark mode */
+  .input-dark {
+    @apply bg-gray-800 border-2 border-gray-600 text-gray-100 placeholder-gray-400 focus:border-accent-500 focus:ring-4 focus:ring-accent-900/50;
+  }
+
+  /* Badge styles for dark mode */
+  .badge-dark {
+    @apply bg-gray-700 text-gray-200 border border-gray-600 font-medium;
+  }
+
+  .badge-dark-primary {
+    @apply bg-primary-900/50 text-primary-200 border border-primary-700 font-medium;
+  }
+
+  .badge-dark-accent {
+    @apply bg-accent-900/50 text-accent-200 border border-accent-700 font-medium;
+  }
+
+  .badge-dark-success {
+    @apply bg-success-dark/30 text-success-light border border-success-dark font-medium;
+  }
+
+  .badge-dark-warning {
+    @apply bg-warning-dark/30 text-warning-light border border-warning-dark font-medium;
+  }
+
+  .badge-dark-danger {
+    @apply bg-danger-dark/30 text-danger-light border border-danger-dark font-medium;
+  }
 }
 
 /* Enhanced animations */
@@ -292,6 +369,46 @@
 /* Smooth transitions for theme switching */
 * {
   transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+/* Enhanced dark mode text readability */
+.dark {
+  color: #e5e7eb;
+}
+
+.dark h1,
+.dark h2,
+.dark h3,
+.dark h4,
+.dark h5,
+.dark h6 {
+  color: #f3f4f6;
+}
+
+.dark p {
+  color: #d1d5db;
+}
+
+.dark a {
+  color: #fbbf24;
+}
+
+.dark a:hover {
+  color: #fcd34d;
+}
+
+/* Light mode text enhancements */
+:root:not(.dark) h1,
+:root:not(.dark) h2,
+:root:not(.dark) h3,
+:root:not(.dark) h4,
+:root:not(.dark) h5,
+:root:not(.dark) h6 {
+  color: #111827;
+}
+
+:root:not(.dark) p {
+  color: #374151;
 }
 
 /* Loading skeleton */

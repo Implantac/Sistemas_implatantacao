@@ -16,31 +16,31 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
 
     if (statusLower.includes('ativo') || statusLower.includes('completed') || statusLower.includes('concluído')) {
       return variant === 'outline'
-        ? 'border-2 border-success text-success-dark bg-success-50 dark:border-green-600 dark:text-green-400 dark:bg-green-900/20'
-        : 'bg-success-100 text-success-dark border-success/30 dark:bg-green-900/20 dark:text-green-400 dark:border-green-800';
+        ? 'border-2 border-success text-success-dark bg-success-50 dark:border-success-light dark:text-success-light dark:bg-success-dark/30'
+        : 'bg-success-100 text-success-dark border-success/30 dark:bg-success-dark/40 dark:text-success-light dark:border-success-light/40';
     }
 
     if (statusLower.includes('progress') || statusLower.includes('andamento') || statusLower.includes('review')) {
       return variant === 'outline'
-        ? 'border-2 border-info text-info-dark bg-info-50 dark:border-blue-600 dark:text-blue-400 dark:bg-blue-900/20'
-        : 'bg-info-100 text-info-dark border-info/30 dark:bg-blue-900/20 dark:text-blue-400 dark:border-blue-800';
+        ? 'border-2 border-info text-info-dark bg-info-50 dark:border-info-light dark:text-info-light dark:bg-info-dark/30'
+        : 'bg-info-100 text-info-dark border-info/30 dark:bg-info-dark/40 dark:text-info-light dark:border-info-light/40';
     }
 
     if (statusLower.includes('pending') || statusLower.includes('pendente') || statusLower.includes('planning')) {
       return variant === 'outline'
-        ? 'border-2 border-warning text-warning-dark bg-warning-50 dark:border-yellow-600 dark:text-yellow-400 dark:bg-yellow-900/20'
-        : 'bg-warning-100 text-warning-dark border-warning/30 dark:bg-yellow-900/20 dark:text-yellow-400 dark:border-yellow-800';
+        ? 'border-2 border-warning text-warning-dark bg-warning-50 dark:border-warning-light dark:text-warning-light dark:bg-warning-dark/30'
+        : 'bg-warning-100 text-warning-dark border-warning/30 dark:bg-warning-dark/40 dark:text-warning-light dark:border-warning-light/40';
     }
 
     if (statusLower.includes('blocked') || statusLower.includes('error') || statusLower.includes('cancelled')) {
       return variant === 'outline'
-        ? 'border-2 border-danger text-danger-dark bg-danger-50 dark:border-red-600 dark:text-red-400 dark:bg-red-900/20'
-        : 'bg-danger-100 text-danger-dark border-danger/30 dark:bg-red-900/20 dark:text-red-400 dark:border-red-800';
+        ? 'border-2 border-danger text-danger-dark bg-danger-50 dark:border-danger-light dark:text-danger-light dark:bg-danger-dark/30'
+        : 'bg-danger-100 text-danger-dark border-danger/30 dark:bg-danger-dark/40 dark:text-danger-light dark:border-danger-light/40';
     }
 
     return variant === 'outline'
-      ? 'border-2 border-gray-400 text-gray-800 bg-gray-50 dark:border-gray-600 dark:text-gray-400 dark:bg-gray-900/20'
-      : 'bg-gray-200 text-gray-800 border-gray-400 dark:bg-gray-900/20 dark:text-gray-400 dark:border-gray-800';
+      ? 'border-2 border-gray-400 text-gray-800 bg-gray-50 dark:border-gray-500 dark:text-gray-200 dark:bg-gray-700/30'
+      : 'bg-gray-200 text-gray-800 border-gray-400 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600';
   };
 
   const getSizeClasses = () => {

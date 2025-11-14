@@ -82,7 +82,7 @@ export const Header: React.FC<HeaderProps> = ({ onMenuToggle, isSidebarOpen, onL
   }, []);
 
   return (
-    <header className="bg-white/80 dark:bg-gray-800/80 border-b border-gray-200/50 dark:border-gray-700/50 px-4 lg:px-6 py-4 flex items-center justify-between sticky top-0 z-50 backdrop-blur-xl shadow-lg animate-slideInFromTop">
+    <header className="bg-white dark:bg-gray-800 border-b-2 border-gray-200 dark:border-gray-700 px-4 lg:px-6 py-4 flex items-center justify-between sticky top-0 z-50 backdrop-blur-xl shadow-lg dark:shadow-2xl animate-slideInFromTop">
       <div className="flex items-center space-x-4">
         <button
           onClick={onMenuToggle}
