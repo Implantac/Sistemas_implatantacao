@@ -169,6 +169,14 @@
   .badge-dark-danger {
     @apply bg-danger-dark/30 text-danger-light border border-danger-dark font-medium;
   }
+
+  /* Textarea styles for both modes */
+  textarea {
+    @apply bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 border-2 border-gray-300 dark:border-gray-600;
+    @apply focus:border-accent-600 dark:focus:border-accent-500 focus:ring-4 focus:ring-accent-100 dark:focus:ring-accent-900/50;
+    @apply placeholder-gray-500 dark:placeholder-gray-400 rounded-xl px-4 py-2.5 shadow-sm hover:shadow-md dark:shadow-lg;
+    @apply transition-all duration-200;
+  }
 }
 
 /* Enhanced animations */
@@ -409,6 +417,104 @@
 
 :root:not(.dark) p {
   color: #374151;
+}
+
+/* Global text color fixes for dark mode */
+.dark .text-gray-900 {
+  color: #f3f4f6 !important;
+}
+
+.dark .text-gray-800 {
+  color: #e5e7eb !important;
+}
+
+.dark .text-gray-700 {
+  color: #d1d5db !important;
+}
+
+.dark .text-gray-600 {
+  color: #9ca3af !important;
+}
+
+.dark .text-gray-500 {
+  color: #6b7280 !important;
+}
+
+/* Prevent white text on white background */
+.dark .bg-white {
+  background-color: #1f2937 !important;
+}
+
+/* Fix background conflicts */
+:root:not(.dark) .bg-gray-900 {
+  background-color: #ffffff !important;
+  color: #111827 !important;
+}
+
+:root:not(.dark) .bg-gray-800 {
+  background-color: #f9fafb !important;
+  color: #111827 !important;
+}
+
+/* Ensure readable text on all backgrounds */
+.dark [class*="bg-white"] {
+  color: #e5e7eb;
+}
+
+.dark [class*="bg-gray-50"] {
+  background-color: #374151 !important;
+}
+
+.dark [class*="bg-gray-100"] {
+  background-color: #1f2937 !important;
+}
+
+/* Fix all text elements in dark mode */
+.dark label {
+  color: #e5e7eb;
+}
+
+.dark button:not([class*="text-white"]) {
+  color: #f3f4f6;
+}
+
+.dark div:not([class*="text-"]) {
+  color: #e5e7eb;
+}
+
+.dark span:not([class*="text-"]):not([class*="bg-"]) {
+  color: #d1d5db;
+}
+
+.dark input::placeholder {
+  color: #6b7280;
+}
+
+.dark select {
+  color: #f3f4f6;
+}
+
+.dark option {
+  background-color: #1f2937;
+  color: #f3f4f6;
+}
+
+/* Table text colors */
+.dark table {
+  color: #e5e7eb;
+}
+
+.dark th {
+  color: #f3f4f6;
+}
+
+.dark td {
+  color: #d1d5db;
+}
+
+/* Fix icon colors */
+.dark svg:not([class*="text-"]) {
+  color: #9ca3af;
 }
 
 /* Loading skeleton */

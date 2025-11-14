@@ -71,14 +71,14 @@ export const StatsCard: React.FC<StatsCardProps> = ({
       
       <div className="flex items-center justify-between">
         <div className="flex-1">
-          <p className="text-sm font-semibold text-gray-600 dark:text-gray-300 mb-2 uppercase tracking-wider">
+          <p className="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-2 uppercase tracking-wider">
             {title}
           </p>
-          <p className="text-3xl font-bold text-primary dark:text-white mb-2">
+          <p className="text-3xl font-bold text-gray-900 dark:text-gray-100 mb-2">
             {value}
           </p>
           {subtitle && (
-            <p className="text-xs text-gray-500 dark:text-gray-400 font-medium">
+            <p className="text-xs text-gray-600 dark:text-gray-300 font-medium">
               {subtitle}
             </p>
           )}
@@ -88,7 +88,7 @@ export const StatsCard: React.FC<StatsCardProps> = ({
               <span>
                 {trend.value > 0 ? '+' : ''}{trend.value}%
               </span>
-              <span className="text-gray-500 dark:text-gray-400">vs. período anterior</span>
+              <span className="text-gray-600 dark:text-gray-300">vs. período anterior</span>
             </div>
           )}
         </div>
