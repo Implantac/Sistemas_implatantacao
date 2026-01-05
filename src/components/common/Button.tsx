@@ -51,8 +51,8 @@ export const Button: React.FC<ButtonProps> = ({
     <button
       className={`
         inline-flex items-center justify-center space-x-2 font-semibold rounded-2xl
-        transition-all duration-300 focus:outline-none focus:ring-4 focus:ring-accent/30 focus:ring-offset-2
-        disabled:opacity-50 disabled:cursor-not-allowed transform hover:scale-105 active:scale-95
+        transition-all duration-300 focus:outline-none focus:ring-4 focus:ring-accent-100 dark:focus:ring-accent-900 focus:ring-offset-2 dark:focus:ring-offset-gray-800
+        disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 transform hover:scale-105 active:scale-95
         ${getVariantClasses()}
         ${getSizeClasses()}
         ${className}
