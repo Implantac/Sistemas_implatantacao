@@ -317,7 +317,7 @@ export const Dashboard: React.FC = () => {
         {activeTab === 'overview' && (
           <>
             {/* Enhanced Stats Cards with Real-time Data */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-8">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6 lg:gap-8">
               <StatsCard
                 title="Projetos Ativos"
                 value={projects.filter(p => p.status === 'in_progress').length}
@@ -357,7 +357,7 @@ export const Dashboard: React.FC = () => {
             </div>
 
             {/* System Health Indicators */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
               <div className="bg-gradient-to-br from-green-50 to-green-100 dark:from-green-900/20 dark:to-green-800/20 p-6 rounded-2xl border border-green-200/50 dark:border-green-700/50 shadow-lg">
                 <div className="flex items-center justify-between">
                   <div>
@@ -400,8 +400,8 @@ export const Dashboard: React.FC = () => {
             </div>
 
             {/* Advanced Analytics Section */}
-            <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
-              <div className="xl:col-span-2">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
+              <div className="md:col-span-2">
                 <AdvancedAnalytics />
               </div>
               <div>
@@ -420,12 +420,12 @@ export const Dashboard: React.FC = () => {
             </div>
 
             {/* Advanced Features Grid */}
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-8 animate-slideInFromBottom">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8 animate-slideInFromBottom">
               <Calendar />
               <TimeTracking />
             </div>
 
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-8 animate-slideInFromLeft">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8 animate-slideInFromLeft">
               <DocumentManager />
               <WorkflowAutomation />
             </div>
@@ -449,7 +449,7 @@ export const Dashboard: React.FC = () => {
               <BusinessIntelligence />
             </div>
 
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-8 animate-slideInFromRight">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8 animate-slideInFromRight">
               <ComplianceMonitor />
               <ResourceOptimization />
             </div>
@@ -469,7 +469,7 @@ export const Dashboard: React.FC = () => {
               <AdvancedReporting />
             </div>
 
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-8 animate-slideInFromRight">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8 animate-slideInFromRight">
               <SecurityCenter />
               <DataVisualization />
             </div>
@@ -505,12 +505,12 @@ export const Dashboard: React.FC = () => {
             </div>
 
             {/* Main Content Grid */}
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-8 animate-slideInFromLeft">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8 animate-slideInFromLeft">
               <ProjectOverview projects={projects} />
               <TasksSummary tasks={tasks} />
             </div>
 
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-8 animate-slideInFromRight">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8 animate-slideInFromRight">
               <RisksSummary risks={risks} />
               <QuickActions onAction={handleQuickAction} />
             </div>

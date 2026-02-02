@@ -41,15 +41,15 @@ export const Modal: React.FC<ModalProps> = ({
   const getSizeClasses = () => {
     switch (size) {
       case 'sm':
-        return 'max-w-md';
+        return 'max-w-xs sm:max-w-md';
       case 'lg':
-        return 'max-w-4xl';
+        return 'max-w-2xl sm:max-w-4xl';
       case 'xl':
-        return 'max-w-6xl';
+        return 'max-w-4xl sm:max-w-6xl';
       case 'full':
-        return 'max-w-full mx-4';
+        return 'max-w-full mx-2 sm:mx-4';
       default:
-        return 'max-w-2xl';
+        return 'max-w-sm sm:max-w-2xl';
     }
   };
 
@@ -59,7 +59,7 @@ export const Modal: React.FC<ModalProps> = ({
         className={`bg-white dark:bg-gray-800 backdrop-blur-xl rounded-3xl shadow-2xl dark:shadow-2xl w-full ${getSizeClasses()} max-h-[90vh] overflow-hidden border-2 border-gray-200 dark:border-gray-700 animate-scaleIn`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between p-8 border-b-2 border-gray-200 dark:border-gray-700 bg-gradient-to-r from-gray-50 to-white dark:from-gray-900 dark:to-gray-800">
+        <div className="flex items-center justify-between p-4 sm:p-6 md:p-8 border-b-2 border-gray-200 dark:border-gray-700 bg-gradient-to-r from-gray-50 to-white dark:from-gray-900 dark:to-gray-800">
           <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{title}</h2>
           {showCloseButton && (
             <button
@@ -70,7 +70,7 @@ export const Modal: React.FC<ModalProps> = ({
             </button>
           )}
         </div>
-        <div className="overflow-y-auto max-h-[calc(90vh-120px)] text-gray-900 dark:text-gray-100">
+        <div className="overflow-y-auto max-h-[calc(90vh-140px)] sm:max-h-[calc(90vh-160px)] p-4 sm:p-6 md:p-8 text-gray-900 dark:text-gray-100">
           {children}
         </div>
       </div>

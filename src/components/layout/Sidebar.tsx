@@ -115,10 +115,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Sidebar */}
       <aside className={`
         fixed top-0 left-0 h-full bg-white/95 dark:bg-gray-800/95 backdrop-blur-xl border-r border-gray-200/50 dark:border-gray-700/50 transition-all duration-500 z-50
-        lg:relative lg:translate-x-0 w-72 shadow-2xl lg:shadow-xl
+        lg:relative lg:translate-x-0 w-64 sm:w-72 shadow-2xl lg:shadow-xl
         ${isOpen ? 'translate-x-0' : '-translate-x-full'}
       `}>
-        <div className="p-6 border-b border-gray-200/50 dark:border-gray-700/50 lg:hidden bg-gradient-to-r from-primary to-accent">
+        <div className="p-3 sm:p-6 border-b border-gray-200/50 dark:border-gray-700/50 lg:hidden bg-gradient-to-r from-primary to-accent">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-3">
               <div className="w-10 h-10 bg-white/20 backdrop-blur-sm rounded-xl flex items-center justify-center shadow-lg">
@@ -135,7 +135,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
         </div>
 
-        <nav className="p-6 space-y-2 overflow-y-auto h-full">
+        <nav className="p-3 sm:p-6 space-y-2 overflow-y-auto h-full">
           {/* User Role Badge */}
           <div className="mb-8 p-5 bg-gradient-to-r from-accent/10 via-accent/5 to-transparent rounded-2xl border border-accent/20 shadow-lg animate-slideInFromLeft relative overflow-hidden">
             <div className="absolute inset-0 bg-gradient-to-r from-accent/5 to-transparent opacity-50"></div>

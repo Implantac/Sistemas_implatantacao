@@ -202,7 +202,7 @@ export const Header: React.FC<HeaderProps> = ({ onMenuToggle, isSidebarOpen, onL
                 className="fixed inset-0 z-40" 
                 onClick={() => setShowUserMenu(false)}
               />
-              <div className="absolute right-0 mt-3 w-72 bg-white/95 dark:bg-gray-800/95 backdrop-blur-xl rounded-2xl shadow-2xl border border-gray-200/50 dark:border-gray-700/50 py-3 z-50 animate-scaleIn">
+              <div className="absolute right-0 mt-3 w-80 max-w-[calc(100vw-2rem)] bg-white/95 dark:bg-gray-800/95 backdrop-blur-xl rounded-2xl shadow-2xl border border-gray-200/50 dark:border-gray-700/50 py-3 z-50 animate-scaleIn">
               <div className="px-4 py-3 border-b border-gray-100 dark:border-gray-700">
                 <p className="font-semibold text-primary dark:text-white text-lg">{user.name}</p>
                 <p className="text-sm text-gray-600 dark:text-gray-300 mb-2">{user.email}</p>
