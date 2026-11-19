@@ -327,17 +327,22 @@ suite('phase integrity against PostgreSQL', () => {
     await pool.query("INSERT INTO support_tickets(id,organization_id,client_id,project_id,title,status,priority) VALUES($1,$2,$3,$4,'Permitido 360','new','medium'),($5,$2,$3,$6,'Reservado 360','new','medium')",[randomUUID(),org,clientAccount,project,randomUUID(),other]);
     const url=`/api/v1/platform/clients/${clientAccount}/360`;
     const get=(auth:string,path=url)=>request(app).get(path).set('Authorization',`Bearer ${auth}`);
-    const manager=await get(managerToken), consultantResponse=await get(consultantToken);
-    expect(manager.status).toBe(200); expect(manager.body.projects.map((x:any)=>x.id)).toEqual(expect.arrayContaining([project,other]));
-    expect(manager.body.projects.map((x:any)=>x.id)).not.toContain(unrelated);
-    expect(consultantResponse.status).toBe(200); expect(consultantResponse.body.projects.map((x:any)=>x.id)).toContain(project);
-    expect(consultantResponse.body.projects.map((x:any)=>x.id)).not.toContain(other);
-    expect(consultantResponse.body.support.openTickets.map((x:any)=>x.title)).toContain('Permitido 360'); expect(consultantResponse.body.support.openTickets.map((x:any)=>x.title)).not.toContain('Reservado 360');
+    const managerResponse=await get(managerToken), consultantResponse=await get(consultantToken);
+    expect(managerResponse.status).toBe(200); expect(managerResponse.body.projects.map((x:any)=>x.id)).toEqual(expect.arrayContaining([project,other]));
+    expect(managerResponse.body.projects.map((x:any)=>x.id)).not.toContain(unrelated);
+    expect(consultantResponse.status).toBe(403);
+    expect((await get(developerToken)).status).toBe(403);
+    expect((await get(clientToken)).status).toBe(403);
     const health=await get(managerToken,`/api/v1/platform/organizations/${org}/customer-health`);
     expect(health.status).toBe(200);expect(health.body.clients.find((x:any)=>x.client.id===clientAccount).delayedProjects).toBeGreaterThanOrEqual(1);
     const scopedHealth=await get(consultantToken,`/api/v1/platform/organizations/${org}/customer-health`);
-    expect(scopedHealth.status).toBe(200);
-    expect(scopedHealth.body.clients.find((x:any)=>x.client.id===clientAccount).delayedProjects).toBeLessThan(health.body.clients.find((x:any)=>x.client.id===clientAccount).delayedProjects);
+    expect(scopedHealth.status).toBe(403);
+    expect((await get(developerToken,`/api/v1/platform/organizations/${org}/customer-health`)).status).toBe(403);
+    expect((await get(clientToken,`/api/v1/platform/organizations/${org}/customer-health`)).status).toBe(403);
+    expect((await get(managerToken,`/api/v1/platform/organizations/${otherOrg}/customer-health`)).status).toBe(403);
+    await pool.query("UPDATE organization_memberships SET role='consultor' WHERE organization_id=$1 AND user_id=$2",[org,manager]);
+    try { expect((await get(managerToken)).status).toBe(403); expect((await get(managerToken,`/api/v1/platform/organizations/${org}/customer-health`)).status).toBe(403); }
+    finally { await pool.query("UPDATE organization_memberships SET role='gestor' WHERE organization_id=$1 AND user_id=$2",[org,manager]); }
   });
 
   it('does not seed monitors or playbooks on read or simulate health checks', async () => {
@@ -613,8 +618,9 @@ suite('phase integrity against PostgreSQL', () => {
     expect(list.body.map((d:any)=>d.id)).toContain(allowed.body.id); expect(list.body.map((d:any)=>d.id)).not.toContain(denied.body.id); expect(list.body.map((d:any)=>d.id)).not.toContain(general.body.id); expect(list.body.map((d:any)=>d.id)).not.toContain(fileId);
     const governance=await get(consultantToken,`${base}/organizations/${org}/document-governance`); expect(governance.status).toBe(200);
     expect(governance.body.projects.map((p:any)=>p.projectId)).toContain(project); expect(governance.body.projects.map((p:any)=>p.projectId)).not.toContain(other);
-    const c360=await get(consultantToken,`${base}/clients/${clientAccount}/360`); expect(c360.status).toBe(200);
-    expect(c360.body.documents.map((d:any)=>d.id)).toContain(allowed.body.id); expect(c360.body.documents.map((d:any)=>d.id)).not.toContain(denied.body.id); expect(c360.body.documents.map((d:any)=>d.id)).not.toContain(general.body.id);
+    const c360=await get(consultantToken,`${base}/clients/${clientAccount}/360`); expect(c360.status).toBe(403);
+    const manager360=await get(managerToken,`${base}/clients/${clientAccount}/360`); expect(manager360.status).toBe(200);
+    expect(manager360.body.documents.map((d:any)=>d.id)).toEqual(expect.arrayContaining([allowed.body.id,denied.body.id,general.body.id]));
     expect((await get(consultantToken,`${base}/documents/${denied.body.id}/acceptance-history`)).status).toBe(403);
     expect((await get(consultantToken,`${base}/documents/${fileId}/download`)).status).toBe(403);
     expect((await get(consultantToken,`${base}/portal/projects/${other}`)).status).toBe(403);

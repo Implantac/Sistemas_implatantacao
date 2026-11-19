@@ -41,7 +41,7 @@ export const ClientAccounts: React.FC = () => (
   </PlatformGuard>
 );
 
-const ClientAccountsContent: React.FC<{ organizationId: string }> = ({ organizationId }) => {
+export const ClientAccountsContent: React.FC<{ organizationId: string }> = ({ organizationId }) => {
   const { showError, showSuccess } = useToast();
   const { companies, addCompany } = useData();
   const { user } = useAuth();
@@ -162,7 +162,7 @@ const ClientAccountsContent: React.FC<{ organizationId: string }> = ({ organizat
         </p>
       </div>
 
-      <CustomerHealthPanel organizationId={organizationId} />
+      {canLink ? <CustomerHealthPanel organizationId={organizationId} /> : <p className="text-sm text-amber-700 dark:text-amber-300">Cliente 360 e saúde da carteira estão temporariamente restritos à gestão até haver escopo seguro por projeto.</p>}
 
       <div className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
         <Card className="border border-gray-200/70 bg-white/90 dark:border-gray-700 dark:bg-gray-800/80">
@@ -218,7 +218,7 @@ const ClientAccountsContent: React.FC<{ organizationId: string }> = ({ organizat
                       </>
                     )}
                   </div>
-                  <div className="mt-4">
+                  {canLink && <div className="mt-4">
                     <Button
                       variant="secondary"
                       size="sm"
@@ -227,7 +227,7 @@ const ClientAccountsContent: React.FC<{ organizationId: string }> = ({ organizat
                     >
                       Cliente 360
                     </Button>
-                  </div>
+                  </div>}
                 </div>
               ))
             )}

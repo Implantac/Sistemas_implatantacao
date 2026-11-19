@@ -168,10 +168,10 @@ const hasOrganizationManagementAccess = async (req: AuthenticatedRequest, organi
 
 // Temporary fence for consolidated legacy flows until project-scoped authorization is implemented.
 // Resource names are fixed in code; no SQL identifier comes from request input.
-const legacyOrganizationGuard = (resource: 'organization'|'product'|'sprint'|'backlog'|'quality'|'ticket'|'incident', supportAllowed=false) => asyncHandler(async (req,res,next) => {
+const legacyOrganizationGuard = (resource: 'organization'|'client'|'product'|'sprint'|'backlog'|'quality'|'ticket'|'incident', supportAllowed=false) => asyncHandler(async (req,res,next) => {
   const id=String(req.params.id);
   if (!z.string().uuid().safeParse(id).success) { badRequest(res,'Identificador inválido.'); return; }
-  const tables={product:'products',sprint:'product_sprints',backlog:'product_backlog_items',quality:'product_quality_checks',ticket:'support_tickets',incident:'dev_fire_incidents'} as const;
+  const tables={client:'clients',product:'products',sprint:'product_sprints',backlog:'product_backlog_items',quality:'product_quality_checks',ticket:'support_tickets',incident:'dev_fire_incidents'} as const;
   const organizationId=resource==='organization' ? id : (await query(`SELECT organization_id FROM ${tables[resource]} WHERE id=$1`,[id])).rows[0]?.organization_id;
   if (!organizationId) {res.status(404).json({error:'Registro não encontrado.'});return;}
   const actor=(req as AuthenticatedRequest).user;
@@ -792,7 +792,7 @@ router.post('/clients/:id/company-link', asyncHandler(async (req, res) => {
   res.json(result);
 }));
 
-router.get('/clients/:id/360', asyncHandler(async (req, res) => {
+router.get('/clients/:id/360', legacyOrganizationGuard('client'), asyncHandler(async (req, res) => {
   const { rows: clientRows } = await query(
     `SELECT
        id,
@@ -1092,7 +1092,7 @@ router.get('/clients/:id/360', asyncHandler(async (req, res) => {
   });
 }));
 
-router.get('/organizations/:id/customer-health', asyncHandler(async (req, res) => {
+router.get('/organizations/:id/customer-health', legacyOrganizationGuard('organization'), asyncHandler(async (req, res) => {
   const organizationId = String(req.params.id);
   const membership = await requireTenantPermission(req as AuthenticatedRequest, res, organizationId, ['customer_success:view', 'clients:view'], 'Sem permissao para visualizar health score');
   if (!membership) return;
