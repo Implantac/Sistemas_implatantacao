@@ -48,7 +48,6 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({ onClose }) => {
           subtitle: `${company.name} - ${company.cnpj}`,
           icon: <Building2 size={20} className="text-blue-500" />,
           onSelect: () => {
-            console.log('Navigate to company:', company.id);
             onClose?.();
           }
         });
@@ -68,7 +67,6 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({ onClose }) => {
           subtitle: `${user.email} - ${user.role}`,
           icon: <Users size={20} className="text-green-500" />,
           onSelect: () => {
-            console.log('Navigate to user:', user.id);
             onClose?.();
           }
         });
@@ -88,7 +86,6 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({ onClose }) => {
           subtitle: `${(project.description || '').substring(0, 50)}... - ${project.status}`,
           icon: <FolderKanban size={20} className="text-purple-500" />,
           onSelect: () => {
-            console.log('Navigate to project:', project.id);
             onClose?.();
           }
         });
@@ -108,7 +105,6 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({ onClose }) => {
           subtitle: `${task.status} - ${task.priority}`,
           icon: <CheckSquare size={20} className="text-orange-500" />,
           onSelect: () => {
-            console.log('Navigate to task:', task.id);
             onClose?.();
           }
         });
@@ -128,7 +124,6 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({ onClose }) => {
           subtitle: `${risk.level} - ${risk.status}`,
           icon: <AlertTriangle size={20} className="text-red-500" />,
           onSelect: () => {
-            console.log('Navigate to risk:', risk.id);
             onClose?.();
           }
         });

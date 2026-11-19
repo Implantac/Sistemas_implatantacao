@@ -1,33 +1,34 @@
 import React, { useState } from 'react';
 import { Send, Paperclip, Users, Video, Phone } from 'lucide-react';
 import { MessageList } from './MessageList';
-import { messages } from '../../data/mockData';
 import { useToast } from '../../contexts/ToastContext';
 import { useData } from '../../contexts/DataContext';
 
 export const Communication: React.FC = () => {
   const [newMessage, setNewMessage] = useState('');
   const { showSuccess, showInfo } = useToast();
-  const { addMessage } = useData();
+  const { addMessage, messages, users } = useData();
+  const currentUser = users[0];
+  const onlineParticipants = users.filter((user) => user.isActive).length;
 
-  const handleSendMessage = () => {
+  const handleSendMessage = async () => {
     if (newMessage.trim()) {
-      addMessage({
+      await addMessage({
         content: newMessage,
-        sender: { 
-          id: '1', 
-          name: 'Maria Silva',
-          email: 'maria.silva@erptech.com.br',
+        sender: currentUser || {
+          id: 'system-user',
+          name: 'Sistema',
+          email: 'sistema@local',
           role: 'admin_saas',
           companyId: 'saas_company',
-          permissions: ['all'],
+          permissions: [],
           isActive: true,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString()
         },
         recipients: [],
         type: 'text',
-        companyId: '1',
+        companyId: currentUser?.companyId || 'saas_company',
         isRead: false
       });
       showSuccess('Mensagem enviada', 'Sua mensagem foi enviada com sucesso!');
@@ -74,49 +75,20 @@ export const Communication: React.FC = () => {
             </div>
 
             <div className="space-y-3">
-              <div className="flex items-center space-x-3">
-                <div className="w-8 h-8 bg-green-500 rounded-full flex items-center justify-center">
-                  <span className="text-white text-xs font-medium">MS</span>
+              {users.slice(0, 8).map((user) => (
+                <div key={user.id} className="flex items-center space-x-3">
+                  <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center">
+                    <span className="text-white text-xs font-medium">
+                      {user.name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase()}
+                    </span>
+                  </div>
+                  <div>
+                    <p className="text-sm font-medium text-primary">{user.name}</p>
+                    <p className="text-xs text-gray-500">{user.role}</p>
+                  </div>
+                  <div className={`w-2 h-2 rounded-full ml-auto ${user.isActive ? 'bg-green-400' : 'bg-gray-400'}`}></div>
                 </div>
-                <div>
-                  <p className="text-sm font-medium text-primary">Maria Silva</p>
-                  <p className="text-xs text-gray-500">Gerente de Projeto</p>
-                </div>
-                <div className="w-2 h-2 bg-green-400 rounded-full ml-auto"></div>
-              </div>
-
-              <div className="flex items-center space-x-3">
-                <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center">
-                  <span className="text-white text-xs font-medium">JS</span>
-                </div>
-                <div>
-                  <p className="text-sm font-medium text-primary">João Santos</p>
-                  <p className="text-xs text-gray-500">Desenvolvedor</p>
-                </div>
-                <div className="w-2 h-2 bg-green-400 rounded-full ml-auto"></div>
-              </div>
-
-              <div className="flex items-center space-x-3">
-                <div className="w-8 h-8 bg-purple-500 rounded-full flex items-center justify-center">
-                  <span className="text-white text-xs font-medium">AC</span>
-                </div>
-                <div>
-                  <p className="text-sm font-medium text-primary">Ana Costa</p>
-                  <p className="text-xs text-gray-500">Analista</p>
-                </div>
-                <div className="w-2 h-2 bg-gray-400 rounded-full ml-auto"></div>
-              </div>
-
-              <div className="flex items-center space-x-3">
-                <div className="w-8 h-8 bg-orange-500 rounded-full flex items-center justify-center">
-                  <span className="text-white text-xs font-medium">RC</span>
-                </div>
-                <div>
-                  <p className="text-sm font-medium text-primary">Roberto Cliente</p>
-                  <p className="text-xs text-gray-500">Hospital Santa Maria</p>
-                </div>
-                <div className="w-2 h-2 bg-green-400 rounded-full ml-auto"></div>
-              </div>
+              ))}
             </div>
           </div>
         </div>
@@ -126,13 +98,13 @@ export const Communication: React.FC = () => {
           <div className="bg-white border border-gray-200 rounded-lg flex flex-col h-[600px]">
             {/* Chat Header */}
             <div className="p-4 border-b border-gray-200">
-              <h3 className="font-semibold text-primary">ERP Implantação - Hospital Santa Maria</h3>
-              <p className="text-sm text-gray-500">4 participantes online</p>
+              <h3 className="font-semibold text-primary">Canal Geral de Implantação</h3>
+              <p className="text-sm text-gray-500">{onlineParticipants} participante(s) online</p>
             </div>
 
             {/* Messages */}
             <div className="flex-1 overflow-y-auto p-4">
-              <MessageList messages={messages} />
+              <MessageList messages={messages} currentUserId={currentUser?.id} />
             </div>
 
             {/* Message Input */}

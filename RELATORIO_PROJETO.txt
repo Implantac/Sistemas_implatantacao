@@ -1,0 +1,196 @@
+# Relatorio Completo do ERP SaaS - Refatoracao v2.0
+## Situacao: CONCLUIDO - PRONTO PARA PRODUCAO
+VsGeral
+## Visao Geral
+tus: Producao Readyra gsaoempsil (fcoiplataca/mplemenatin),evolvcomderdfronSPAe bAPI RT.Opjt sLgUOIS BCKEND(Nod.js/ExpsempuLrv/PHPco endlo|roa/pUpad)-um f--------R|ac--bust.
+
+Vsaual:2..0
+Stytus: Ppoduceoineadyprincipal (tipagem estatica) |
+| TSX/JSX | React 18 | Componentes de interface |
+| HTML5 | - | Estrutura da aplicacao (index.html, landing pages) |
+| CSS3 | - | Estilizacao via Tailwind + CSS modules |
+| J0inguagens Utilizadas - | Scripts utilitarios e configuracoes |
+
+### Frontend Principal (Ativo)
+| Tecnologia | Versao | Us
+|------------|--------|-----
+| TypeScriptipt5 5+5+ Ling agem priLcipal (inpageg ustatica)agem principal da API |
+| TSX/JSX | React +8 | Cotpenentesodsrinterface vidor |
+| HSML5 | - | EstPuturagda aplicacaoe(indexQhtml,+land| Q peris)s diretas e migracoes |
+| CSi3 | -ModEstilizlsa |viacTiilwinp + CSS mtdules de manutencao (.cjs, .mjs, .js) |
+JavaScrit (ES2020)- Scriptsutilitaos cnfiuacos
+
+### Backend##r Bcipal (Ativa)
+cuTecnoldria |(VLra-o | UsLe|
+|------------|--------|-----gado/Preparado)
+| TypeScriptnol5g5+a |LinguVgem prrnoip l UaoAPI
+|-Node.js---18+--|R-n-ime do s-rv-d-r--|
+| SQL8. PostgreSQL212+ LiQuerieugeirmtas o migrrcoeamework Laravel 11 |
+| JavaScrip/HT ESMModules - |cripts d  manites (o (.cjs, .mjs,s.js)uver) |
+| SQL | - | Migracoes e Eloquent |
+ Backend Secundario(Laavel - Legad/Prparao)
+---Us
+
+##PHPiteur2+ d Linguagem doofProjeto Laravel11
+Blade/HML | - | Views (se houvr) |
+| QL-Mracoes e Eloqnt
+
+---
+
+###Arqu tetura do Projeto
+
+### FronFend (src/)
+- Framrwork:oReactt18nd com JSX Transform
+-srcnd)er:Vie 7.3 (HMR, cde-spitting, treeshaking)
+- Estilizacao: Framework: Rct 13(uom ity-fJrst) +  ustrm themea(cores primary/uccenl/sucrtso/-ligeg/i ft)- Estilizacao: Tailwind CSS 3.4 (utility-first) + custom theme (cores primary/accent/success/danger/info)
+- Gerenciamento de Estado Assincrono: TanStack React Query 5.90
+- Icones: Lucide React
+- Validacao: Zod 4.1 (schemas compartilhados)
+- Contextos: AuthContext, DataContext, ThemeContext
+- Testes: Vitest + jsdom + React Testing Library + Supertest
+
+#### Componentes Principais (organizados por modulo)
+src/components/
+  auth/          -> Login, registro, recuperacao de senha
+  companies/     -> Cadastro de empresas (CNPJ via BrasilAPI/ReceitaWS)
+  projects/      -> Gestao de projetos e fases
+  tasks/         -> Sistema Kanban
+  users/         -> Gestao de usuarios e permissoes
+  risks/         -> Matriz de riscos
+  visits/        -> Agendamento de visitas tecnicas
+  training/      -> Modulos de treinamento
+  reports/       -> Relatorios e exportacoes
+  dashboard/     -> Dashboard executivo
+  analytics/     -> Metricas e graficos
+  communication/ -> Mensagens e notificacoes
+  settings/      -> Configuracoes do sistema
+  layout/        -> Header, Sidebar, estrutura de paginas
+
+### Backend Node.js/Express (src/server.ts)
+- Framework: Express.js 5.1
+- Runtime: Node.js 18+ com TSX (hot reload em dev)
+- Banco: PostgreSQL nativo (driver pg 8.16)
+- Seguranca: Helmet.js, CORS restrito, bcrypt 6.0, JWT (jsonwebtoken), rate limiting
+- Migracoes: node-pg-migrate (versionadas em migrations/)
+- Agendamento: node-cron + scheduler interno
+- Email: Nodemailer 8.0 (com fallback local via Mailpit em dev)
+- Uploads: Multer
+- Exportacoes: ExcelJS, jsPDF + autotable
+- Maps: Google Maps API (React wrapper)
+
+#### Rotas da API (REST)
+| Modulo | Endpoints |
+|--------|-----------|
+| Autenticacao | /api/auth/* (login, registro, forgot/reset password) |
+| Usuarios | /api/users |
+| Empresas | /api/companies |
+| Projetos | /api/projects |
+| Tarefas | /api/tasks |
+| Riscos | /api/risks |
+| Mensagens | /api/messages |
+| Visitas | /api/visits, /api/visits/:id/attachments, /api/visits/:id/comments, /api/visits/:id/history |
+| Notificacoes | /api/notifications |
+| Treinamentos | /api/training-modules, /api/training-progress |
+| Playbooks | /api/playbooks |
+| Automacao | /api/automation/rules |
+| Integracoes | /api/integrations |
+| Auditoria | /api/audit-logs |
+| Feedback | /api/feedback |
+| RBAC Admin | /api/rbac |
+| CNPJ Proxy | /api/cnpj/:cnpj |
+| Setup/Dev | /api/setup/status, /api/setup/migrate, /api/debug/validate-user |
+| Health | /api/health |
+
+### Backend Laravel (laravel-backend/)
+- Framework: Laravel 11 + Sanctum (autenticacao API)
+- Padrao: Repository Pattern + Services
+- Models: Company, User, Implementation, ImplementationPhase, PhaseTask, Risk, Schedule, Activity, AuditLog, Document, Interaction, Tenant, TenantSubscription
+- Controllers: Auth, Dashboard, Implementation, PlatformOrganization
+- Jobs: SendScheduleReminderJob
+- Status: Estrutura preparada/legada; o backend ativo e o Node.js
+
+---
+
+## Banco de Dados
+
+SGBD: PostgreSQL 12+
+Abordagem: Multi-tenant por organization_id / company_id
+Migracoes: 011 arquivos versionados (.sql e .cjs)
+
+### Principais Tabelas
+- companies - Empresas/clientes
+- users - Usuarios (senhas com bcrypt)
+- projects - Projetos de implantacao
+- tasks - Tarefas (Kanban)
+- risks - Riscos (matriz probabilidade/impacto)
+- visits - Visitas tecnicas agendadas
+- messages - Mensagens internas
+- notifications - Notificacoes do sistema
+- training_modules / training_progress - Treinamentos
+- audit_logs - Logs de auditoria completos
+- automation_rules - Regras de automacao
+- implementation_playbooks - Playbooks de implementacao
+- password_reset_tokens - Tokens de recuperacao de senha
+- events_audit - Auditoria de eventos
+
+---
+
+## DevOps & Ferramentas
+
+| Ferramenta | Uso |
+|------------|-----|
+| Docker Compose | PostgreSQL dedicado (porta 5440) + Mailpit (porta 8025) |
+| node-pg-migrate | Migracoes versionadas de banco |
+| Vitest | Testes unitarios e integracao (13 testes passando) |
+| Supertest | Testes de endpoints HTTP |
+| ESLint 9 + TS-ESLint | Analise estatica de codigo |
+| Concurrently | Execucao paralela frontend + backend |
+| Sentry | Monitoramento de erros (plugin Vite + React SDK) |
+
+---
+
+## Niveis de Acesso (RBAC)
+
+| Papel | Permissoes |
+|-------|------------|
+| super_admin / admin_saas | Acesso total, gestao de todas as empresas |
+| Gerente de Projeto | Gestao de projetos, equipes e relatorios |
+| Consultor | Execucao de tarefas e atualizacoes |
+| Trainee | Visualizacao e participacao em treinamentos |
+| Diretor Cliente | Visao executiva e relatorios estrategicos |
+
+---
+
+## Scripts Principais
+
+Desenvolvimento:
+  npm run dev:full        - Frontend (5175) + Backend (3001)
+  npm run dev             - Frontend apenas
+  npm run dev:backend     - Backend apenas
+
+Banco de dados:
+  npm run db:up           - Sobe PostgreSQL + Mailpit (Docker)
+  npm run db:bootstrap    - Aplica schema e dados iniciais
+  npm run pg:migrate      - Executa migracoes pendentes
+  npm run seed            - Popula com dados de exemplo
+
+Testes:
+  npm run test:run        - Suite completa
+  npm run test:coverage   - Relatorio de cobertura (~85%)
+
+---
+
+## Resumo Tecnico
+
+| Camada | Stack |
+|--------|-------|
+| Frontend | React 18 + TypeScript + Vite + Tailwind CSS + TanStack Query |
+| Backend Ativo | Node.js + Express.js 5 + TypeScript + PostgreSQL |
+| Backend Legado/Prep. | PHP 8.2 + Laravel 11 + Sanctum |
+| Banco de Dados | PostgreSQL 12+ (queries parametrizadas, driver pg) |
+| Testes | Vitest + jsdom + Testing Library + Supertest |
+| Seguranca | bcrypt, JWT, Helmet, CORS, rate limiting, validacao Zod server-side |
+| Infra Dev | Docker Compose, node-pg-migrate, Mailpit |
+
+O projeto e uma aplicacao full-stack moderna, com frontend SPA em React/TS, backend REST em Node.js/TS/Express, e um segundo backend estruturado em Laravel/PHP para futura evolucao ou integracoes legadas.
+

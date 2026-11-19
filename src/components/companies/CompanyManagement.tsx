@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, Search, Filter, Building2, Users, Calendar, DollarSign, MoreVertical, Edit, Trash2, Eye, FileText, Download } from 'lucide-react';
+import { Plus, Search, Filter, Building2, Users, Calendar, DollarSign, Edit, Trash2, Eye, FileText, Download } from 'lucide-react';
 import { Company } from '../../types';
 import { CompanyForm } from './CompanyForm';
 import { useData } from '../../contexts/DataContext';
@@ -9,17 +9,26 @@ import { EmptyState } from '../common/EmptyState';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { Modal } from '../common/Modal';
 import { ExportDialog } from '../common/ExportDialog';
+import { formatCurrency, toNumber } from '../../utils/formatters';
+import { isPrivilegedProjectRole } from '../../utils/permissions';
+import type { User } from '../../types';
 
-export const CompanyManagement: React.FC = () => {
+interface CompanyManagementProps {
+  userRole?: User['role'];
+}
+
+export const CompanyManagement: React.FC<CompanyManagementProps> = ({ userRole = 'trainee' }) => {
   const { companies, addCompany, updateCompany, deleteCompany } = useData();
   const { showSuccess, showError, showInfo } = useToast();
+  const canManage = isPrivilegedProjectRole(userRole);
+  const canViewFinancial = isPrivilegedProjectRole(userRole);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingCompany, setEditingCompany] = useState<Company | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null);
   const [showExportDialog, setShowExportDialog] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [showReportDialog, setShowReportDialog] = useState(false);
 
   const filteredCompanies = companies.filter(company => {
     const matchesSearch = company.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -57,12 +66,31 @@ export const CompanyManagement: React.FC = () => {
     }
   };
 
-  const totalValue = companies.reduce((sum, company) => sum + (company.contractData?.value || 0), 0);
+  const totalValue = companies.reduce((sum, company) => sum + toNumber(company.contractData?.value), 0);
   const activeCompanies = companies.filter(c => c.contractData?.status === 'active').length;
+  const exportRows = companies.map((company) => ({
+    id: company.id,
+    nome: company.name,
+    nomeFantasia: company.fantasyName,
+    cnpj: company.cnpj,
+    status: company.contractData?.status || 'pending',
+    ...(canViewFinancial ? { valorContrato: company.contractData?.value || 0 } : {}),
+    inicioContrato: company.contractData?.startDate || null,
+    fimContrato: company.contractData?.endDate || null
+  }));
+  const reportRows = filteredCompanies.map((company) => ({
+    id: company.id,
+    nome: company.name,
+    nomeFantasia: company.fantasyName,
+    cnpj: company.cnpj,
+    status: company.contractData?.status || 'pending',
+    ...(canViewFinancial ? { valorContrato: company.contractData?.value || 0 } : {}),
+    inicioContrato: company.contractData?.startDate || null,
+    fimContrato: company.contractData?.endDate || null
+  }));
 
   const handleSaveCompany = async (companyData: Partial<Company>) => {
     try {
-      setLoading(true);
       if (editingCompany) {
         await updateCompany(editingCompany.id, companyData);
         showSuccess('Empresa atualizada', 'A empresa foi atualizada com sucesso!');
@@ -75,22 +103,17 @@ export const CompanyManagement: React.FC = () => {
     } catch (error) {
       console.error('Error saving company:', error);
       showError('Erro', 'Ocorreu um erro ao salvar a empresa. Tente novamente.');
-    } finally {
-      setLoading(false);
     }
   };
 
   const handleDeleteCompany = async (id: string) => {
     try {
-      setLoading(true);
       await deleteCompany(id);
       setShowDeleteConfirm(null);
       showSuccess('Empresa excluída', 'A empresa foi excluída com sucesso!');
     } catch (error) {
       console.error('Error deleting company:', error);
       showError('Erro', 'Ocorreu um erro ao excluir a empresa. Tente novamente.');
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -105,7 +128,7 @@ export const CompanyManagement: React.FC = () => {
   };
 
   const handleGenerateReport = () => {
-    showInfo('Relatório', 'Gerando relatório de empresas...');
+    setShowReportDialog(true);
   };
 
   return (
@@ -118,34 +141,36 @@ export const CompanyManagement: React.FC = () => {
           { label: 'Empresas' }
         ]}
         actions={
-          <div className="flex space-x-3">
+          <div className="flex flex-wrap justify-end gap-2">
             <button 
               onClick={handleExportCompanies}
-              className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors flex items-center space-x-2"
+              className="bg-blue-600 text-white px-3 py-2 rounded-lg hover:bg-blue-700 transition-colors flex items-center space-x-2 text-sm sm:text-base"
             >
               <Download size={20} />
               <span>Exportar</span>
             </button>
             <button 
               onClick={handleGenerateReport}
-              className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center space-x-2"
+              className="bg-green-600 text-white px-3 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center space-x-2 text-sm sm:text-base"
             >
               <FileText size={20} />
               <span>Relatório</span>
             </button>
-            <button 
-              onClick={() => setShowAddModal(true)}
-              className="bg-accent text-white px-4 py-2 rounded-lg hover:bg-accent-dark transition-colors flex items-center space-x-2"
-            >
-              <Plus size={20} />
-              <span>Nova Empresa</span>
-            </button>
+            {canManage && (
+              <button 
+                onClick={() => setShowAddModal(true)}
+                className="bg-accent text-white px-3 py-2 rounded-lg hover:bg-accent-dark transition-colors flex items-center space-x-2 text-sm sm:text-base"
+              >
+                <Plus size={20} />
+                <span>Nova Empresa</span>
+              </button>
+            )}
           </div>
         }
       />
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+      <div className={`grid grid-cols-1 ${canViewFinancial ? 'md:grid-cols-4' : 'md:grid-cols-3'} gap-6`}>
         <div className="bg-white dark:bg-gray-800 p-6 rounded-xl border border-gray-200 dark:border-gray-700">
           <div className="flex items-center space-x-3">
             <div className="p-2 bg-blue-100 dark:bg-blue-900 rounded-lg">
@@ -170,17 +195,19 @@ export const CompanyManagement: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-white dark:bg-gray-800 p-6 rounded-xl border border-gray-200 dark:border-gray-700">
-          <div className="flex items-center space-x-3">
-            <div className="p-2 bg-purple-100 dark:bg-purple-900 rounded-lg">
-              <DollarSign className="h-6 w-6 text-purple-600 dark:text-purple-400" />
-            </div>
-            <div>
-              <p className="text-sm font-medium text-gray-600 dark:text-gray-300">Valor Total Contratos</p>
-              <p className="text-2xl font-bold text-primary dark:text-white">R$ {totalValue.toLocaleString('pt-BR')}</p>
+        {canViewFinancial && (
+          <div className="bg-white dark:bg-gray-800 p-6 rounded-xl border border-gray-200 dark:border-gray-700">
+            <div className="flex items-center space-x-3">
+              <div className="p-2 bg-purple-100 dark:bg-purple-900 rounded-lg">
+                <DollarSign className="h-6 w-6 text-purple-600 dark:text-purple-400" />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-gray-600 dark:text-gray-300">Valor Total Contratos</p>
+                <p className="text-2xl font-bold text-primary dark:text-white">{formatCurrency(totalValue)}</p>
+              </div>
             </div>
           </div>
-        </div>
+        )}
 
         <div className="bg-white dark:bg-gray-800 p-6 rounded-xl border border-gray-200 dark:border-gray-700">
           <div className="flex items-center space-x-3">
@@ -227,7 +254,7 @@ export const CompanyManagement: React.FC = () => {
 
       {/* Companies Table */}
       <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full">
             <thead className="bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-600">
               <tr>
@@ -240,9 +267,11 @@ export const CompanyManagement: React.FC = () => {
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
                   Status
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
-                  Valor Contrato
-                </th>
+                {canViewFinancial && (
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                    Valor Contrato
+                  </th>
+                )}
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
                   Vigência
                 </th>
@@ -275,9 +304,11 @@ export const CompanyManagement: React.FC = () => {
                       {getStatusLabel(company.contractData?.status || 'pending')}
                     </span>
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                    R$ {(company.contractData?.value || 0).toLocaleString('pt-BR')}
-                  </td>
+                  {canViewFinancial && (
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                      {formatCurrency(company.contractData?.value)}
+                    </td>
+                  )}
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
                     {company.contractData?.startDate ? new Date(company.contractData.startDate).toLocaleDateString('pt-BR') : 'N/A'} - {' '}
                     {company.contractData?.endDate ? new Date(company.contractData.endDate).toLocaleDateString('pt-BR') : 'N/A'}
@@ -291,26 +322,87 @@ export const CompanyManagement: React.FC = () => {
                       >
                         <Eye size={16} />
                       </button>
-                      <button 
-                        onClick={() => handleEditCompany(company)}
-                        className="text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200 p-1 rounded"
-                        title="Editar"
-                      >
-                        <Edit size={16} />
-                      </button>
-                      <button 
-                        onClick={() => setShowDeleteConfirm(company.id)}
-                        className="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300 p-1 rounded"
-                        title="Excluir"
-                      >
-                        <Trash2 size={16} />
-                      </button>
+                      {canManage && (
+                        <button 
+                          onClick={() => handleEditCompany(company)}
+                          className="text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200 p-1 rounded"
+                          title="Editar"
+                        >
+                          <Edit size={16} />
+                        </button>
+                      )}
+                      {canManage && (
+                        <button 
+                          onClick={() => setShowDeleteConfirm(company.id)}
+                          className="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300 p-1 rounded"
+                          title="Excluir"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
+        </div>
+
+        <div className="md:hidden divide-y divide-gray-200 dark:divide-gray-700">
+          {filteredCompanies.map((company) => (
+            <div key={company.id} className="p-4 space-y-3">
+              <div className="flex items-start justify-between">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-primary dark:text-white truncate">{company.fantasyName}</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{company.name}</p>
+                </div>
+                <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full border ${getStatusColor(company.contractData?.status || 'pending')}`}>
+                  {getStatusLabel(company.contractData?.status || 'pending')}
+                </span>
+              </div>
+
+              <div className="text-xs text-gray-600 dark:text-gray-300 space-y-1">
+                <p><span className="font-medium">CNPJ:</span> {company.cnpj}</p>
+                {canViewFinancial && (
+                  <p><span className="font-medium">Contrato:</span> {formatCurrency(company.contractData?.value)}</p>
+                )}
+                <p>
+                  <span className="font-medium">Vigência:</span>{' '}
+                  {company.contractData?.startDate ? new Date(company.contractData.startDate).toLocaleDateString('pt-BR') : 'N/A'}
+                  {' - '}
+                  {company.contractData?.endDate ? new Date(company.contractData.endDate).toLocaleDateString('pt-BR') : 'N/A'}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => showInfo('Empresa', `Visualizando dados de ${company.fantasyName}`)}
+                  className="text-blue-600 hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-300 p-1 rounded"
+                  title="Visualizar"
+                >
+                  <Eye size={16} />
+                </button>
+                {canManage && (
+                  <button
+                    onClick={() => handleEditCompany(company)}
+                    className="text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200 p-1 rounded"
+                    title="Editar"
+                  >
+                    <Edit size={16} />
+                  </button>
+                )}
+                {canManage && (
+                  <button
+                    onClick={() => setShowDeleteConfirm(company.id)}
+                    className="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300 p-1 rounded"
+                    title="Excluir"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 
@@ -319,10 +411,10 @@ export const CompanyManagement: React.FC = () => {
           icon={Building2}
           title="Nenhuma empresa encontrada"
           description="Tente ajustar os filtros ou adicione uma nova empresa"
-          action={{
+          action={canManage ? {
             label: 'Nova Empresa',
             onClick: () => setShowAddModal(true)
-          }}
+          } : undefined}
         />
       )}
 
@@ -351,13 +443,22 @@ export const CompanyManagement: React.FC = () => {
         isOpen={showExportDialog}
         onClose={() => setShowExportDialog(false)}
         title="Empresas"
-        data={companies}
+        data={exportRows}
         filename="empresas"
+      />
+
+      {/* Report Dialog */}
+      <ExportDialog
+        isOpen={showReportDialog}
+        onClose={() => setShowReportDialog(false)}
+        title="Relatório de Empresas"
+        data={reportRows}
+        filename={`relatorio-empresas-${new Date().toISOString().split('T')[0]}`}
       />
 
       {/* Delete Confirmation Modal */}
       <ConfirmDialog
-        isOpen={!!showDeleteConfirm}
+        isOpen={canManage && !!showDeleteConfirm}
         title="Confirmar Exclusão"
         message="Tem certeza que deseja excluir esta empresa? Esta ação não pode ser desfeita."
         confirmText="Excluir"

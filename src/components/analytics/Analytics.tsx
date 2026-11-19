@@ -1,17 +1,60 @@
 import React from 'react';
 import { PageHeader } from '../layout/PageHeader';
-import { BarChart3, TrendingUp, Users, DollarSign, Activity, Target, Zap, Globe } from 'lucide-react';
+import { BarChart3, TrendingUp, Users, DollarSign, Activity, Target, Zap, Globe, ShieldAlert } from 'lucide-react';
+import { useData } from '../../contexts/DataContext';
+import { formatCurrency, toNumber } from '../../utils/formatters';
+import { canViewProjectFinancials } from '../../utils/permissions';
+import type { User } from '../../types';
 
-export const Analytics: React.FC = () => {
+interface AnalyticsProps {
+  userRole?: User['role'];
+}
+
+export const Analytics: React.FC<AnalyticsProps> = ({ userRole = 'trainee' }) => {
+  const { users, projects, tasks, companies } = useData();
+  const canAccessAnalytics = canViewProjectFinancials(userRole);
+  const activeProjects = projects.filter((project) => project.status === 'in_progress').length;
+  const completedTasks = tasks.filter((task) => task.status === 'completed').length;
+  const taskCompletionRate = tasks.length > 0 ? Math.round((completedTasks / tasks.length) * 100) : 0;
+  const totalRevenue = companies.reduce((sum, company) => sum + toNumber(company.contractData?.value), 0);
+  const activeUsers = users.filter((user) => user.isActive).length;
+  const userGrowth = Math.min(100, Math.round((activeUsers / Math.max(users.length, 1)) * 100));
+  const projectGrowth = projects.length > 0
+    ? Math.round((activeProjects / projects.length) * 100)
+    : 0;
+
   const analyticsData = {
-    totalUsers: 1234,
-    activeProjects: 89,
-    growthRate: 23,
-    totalRevenue: 45200,
-    userGrowth: 12,
-    projectGrowth: 5,
-    revenueGrowth: 8
+    totalUsers: users.length,
+    activeProjects,
+    growthRate: taskCompletionRate,
+    totalRevenue,
+    userGrowth,
+    projectGrowth,
+    revenueGrowth: projects.length > 0 ? Math.round((totalRevenue / projects.length) / 1000) : 0
   };
+
+  if (!canAccessAnalytics) {
+    return (
+      <div className="space-y-8 animate-fadeIn">
+        <PageHeader
+          title="Análise e Métricas"
+          description="Acesso restrito para seu perfil de usuário"
+          breadcrumbs={[
+            { label: 'Dashboard', onClick: () => {} },
+            { label: 'Analytics' }
+          ]}
+        />
+
+        <div className="bg-white p-8 rounded-xl border border-gray-200 text-center">
+          <ShieldAlert className="mx-auto h-12 w-12 text-amber-500 mb-4" />
+          <h3 className="text-lg font-semibold text-primary mb-2">Acesso restrito</h3>
+          <p className="text-gray-600">
+            Apenas administradores e gerentes de projeto podem visualizar analytics.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-8 animate-fadeIn">
@@ -78,7 +121,7 @@ export const Analytics: React.FC = () => {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-semibold text-yellow-600 dark:text-yellow-400 uppercase tracking-wider">Receita Total</p>
-              <p className="text-3xl font-bold text-yellow-900 dark:text-yellow-100">R$ {analyticsData.totalRevenue.toLocaleString('pt-BR')}</p>
+              <p className="text-3xl font-bold text-yellow-900 dark:text-yellow-100">{formatCurrency(analyticsData.totalRevenue)}</p>
             </div>
             <div className="p-3 bg-yellow-500 rounded-2xl shadow-lg">
               <DollarSign className="h-8 w-8 text-white" />

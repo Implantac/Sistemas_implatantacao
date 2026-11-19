@@ -1,9 +1,11 @@
 import React from 'react';
 import { Calendar, DollarSign, User } from 'lucide-react';
 import { Project } from '../../types';
+import { formatCurrency, toNumber } from '../../utils/formatters';
 
 interface ProjectOverviewProps {
   projects: Project[];
+  showFinancials?: boolean;
 }
 
 const getStatusColor = (status: Project['status']) => {
@@ -36,7 +38,7 @@ const getStatusLabel = (status: Project['status']) => {
   }
 };
 
-export const ProjectOverview: React.FC<ProjectOverviewProps> = ({ projects }) => {
+export const ProjectOverview: React.FC<ProjectOverviewProps> = ({ projects, showFinancials = true }) => {
   return (
     <div className="bg-white p-6 rounded-xl border border-gray-200">
       <h3 className="text-lg font-semibold text-primary mb-4">Projetos Ativos</h3>
@@ -78,15 +80,17 @@ export const ProjectOverview: React.FC<ProjectOverviewProps> = ({ projects }) =>
               </div>
             </div>
 
-            <div className="flex items-center justify-between text-sm">
-              <div className="flex items-center space-x-1 text-gray-600">
-                <DollarSign size={14} />
-                <span>R$ {project.spent.toLocaleString('pt-BR')} / R$ {project.budget.toLocaleString('pt-BR')}</span>
+            {showFinancials && (
+              <div className="flex items-center justify-between text-sm">
+                <div className="flex items-center space-x-1 text-gray-600">
+                  <DollarSign size={14} />
+                  <span>{formatCurrency(project.spent)} / {formatCurrency(project.budget)}</span>
+                </div>
+                <span className="text-gray-500">
+                  {toNumber(project.budget) > 0 ? Math.round((toNumber(project.spent) / toNumber(project.budget)) * 100) : 0}% utilizado
+                </span>
               </div>
-              <span className="text-gray-500">
-                {Math.round((project.spent / project.budget) * 100)}% utilizado
-              </span>
-            </div>
+            )}
           </div>
         ))}
       </div>

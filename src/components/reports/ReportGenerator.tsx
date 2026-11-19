@@ -19,6 +19,7 @@ import {
   Eye,
   Save
 } from 'lucide-react';
+import { formatCurrency } from '../../utils/formatters';
 
 interface ReportTemplate {
   id: string;
@@ -131,20 +132,10 @@ export const ReportGenerator: React.FC = () => {
   ];
 
   const generateReport = () => {
-    console.log('Generating report...', {
-      template: selectedTemplate,
-      name: reportName,
-      dateRange,
-      filters,
-      schedule,
-      recipients
-    });
-
     alert(`Relatório "${reportName}" gerado com sucesso!`);
   };
 
   const scheduleReport = () => {
-    console.log('Scheduling report...', { schedule, recipients });
     alert(`Relatório agendado: ${schedule}`);
   };
 
@@ -469,7 +460,7 @@ export const ReportGenerator: React.FC = () => {
                               Métrica {i}
                             </p>
                             <p className="text-2xl font-bold text-gray-900 dark:text-white">
-                              R$ {(Math.random() * 100000).toFixed(2)}
+                              {formatCurrency(Math.random() * 100000)}
                             </p>
                           </div>
                         ))}
@@ -513,7 +504,7 @@ export const ReportGenerator: React.FC = () => {
                                   </span>
                                 </td>
                                 <td className="px-4 py-3 text-sm text-gray-700 dark:text-gray-300">
-                                  R$ {(Math.random() * 10000).toFixed(2)}
+                                  {formatCurrency(Math.random() * 10000)}
                                 </td>
                               </tr>
                             ))}

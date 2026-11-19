@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import { Crown, TrendingUp, Target, Award, Users, DollarSign, Calendar, BarChart3 } from 'lucide-react';
-import { projects, tasks, risks, companies } from '../../data/mockData';
+import { useData } from '../../contexts/DataContext';
+import { formatCurrency, toNumber } from '../../utils/formatters';
 
 export const ExecutiveSummary: React.FC = () => {
+  const { projects, risks, companies } = useData();
   const [selectedPeriod, setSelectedPeriod] = useState('current_quarter');
 
   // Calculate executive metrics
-  const totalRevenue = companies.reduce((sum, company) => sum + (company.contractData?.value || 0), 0);
+  const totalRevenue = companies.reduce((sum, company) => sum + toNumber(company.contractData?.value), 0);
   const activeProjects = projects.filter(p => p.status === 'in_progress').length;
   const completionRate = projects.length > 0 ? (projects.filter(p => p.status === 'completed').length / projects.length) * 100 : 0;
   const riskScore = risks.filter(r => r.level === 'critical' || r.level === 'high').length;
@@ -16,7 +18,7 @@ export const ExecutiveSummary: React.FC = () => {
   const executiveMetrics = [
     {
       title: 'Receita Total',
-      value: `R$ ${(totalRevenue / 1000000).toFixed(1)}M`,
+      value: formatCurrency(totalRevenue),
       change: '+12.5%',
       trend: 'up',
       icon: DollarSign,

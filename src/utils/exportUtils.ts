@@ -1,3 +1,5 @@
+import { formatCurrency } from './formatters';
+
 export const exportToCSV = (data: any[], filename: string) => {
   if (!data.length) return;
   
@@ -31,7 +33,7 @@ export const exportToExcel = (data: any[], filename: string) => {
   // Simulate Excel export
   console.log('Exporting to Excel:', filename, data);
   
-  // In a real implementation, you would use a library like xlsx
+  // In a real implementation, you would use a library like exceljs
   const csvContent = data.map(row => Object.values(row).join('\t')).join('\n');
   const blob = new Blob([csvContent], { type: 'application/vnd.ms-excel' });
   const link = document.createElement('a');
@@ -142,8 +144,8 @@ export const formatDataForExport = (data: any[], type: 'csv' | 'excel' | 'pdf' |
 
       // Format currency
       if (key.includes('budget') || key.includes('spent') || key.includes('value')) {
-        if (typeof value === 'number') {
-          value = `R$ ${value.toLocaleString('pt-BR')}`;
+        if (typeof value === 'number' || typeof value === 'string') {
+          value = formatCurrency(value);
         }
       }
 
@@ -160,3 +162,4 @@ export const formatDataForExport = (data: any[], type: 'csv' | 'excel' | 'pdf' |
     return formatted;
   });
 };
+

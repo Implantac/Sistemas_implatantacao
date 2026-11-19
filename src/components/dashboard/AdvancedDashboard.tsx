@@ -1,14 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { Crown, Target, TrendingUp, Users, DollarSign, Activity, BarChart3, Zap, Globe, Shield, Brain, Rocket } from 'lucide-react';
+import { Crown, Target, TrendingUp, Users, DollarSign, Activity, BarChart3, Zap, Globe, Shield, Brain, Rocket, Award } from 'lucide-react';
 import { useToast } from '../../contexts/ToastContext';
-import { projects, companies, tasks, risks } from '../../data/mockData';
+import { useData } from '../../contexts/DataContext';
+import { formatCurrency, toNumber } from '../../utils/formatters';
 
 interface ExecutiveMetric {
   title: string;
   value: string;
   change: string;
   trend: 'up' | 'down' | 'stable';
-  icon: React.ComponentType<{ size?: number; className?: string }>;
+  icon: React.ComponentType<{ size?: string | number; className?: string }>;
   color: string;
   description: string;
   benchmark: string;
@@ -29,6 +30,7 @@ interface StrategicGoal {
 
 export const AdvancedDashboard: React.FC = () => {
   const { showInfo } = useToast();
+  const { companies } = useData();
   const [selectedPeriod, setSelectedPeriod] = useState('current_quarter');
   const [realTimeMetrics, setRealTimeMetrics] = useState({
     activeUsers: 47,
@@ -38,6 +40,8 @@ export const AdvancedDashboard: React.FC = () => {
     marketShare: 12.8,
     npsScore: 72
   });
+
+  const totalRevenue = companies.reduce((sum, c) => sum + toNumber(c.contractData?.value), 0);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -57,14 +61,14 @@ export const AdvancedDashboard: React.FC = () => {
   const executiveMetrics: ExecutiveMetric[] = [
     {
       title: 'Receita Recorrente',
-      value: `R$ ${(companies.reduce((sum, c) => sum + (c.contractData?.value || 0), 0) / 1000000).toFixed(1)}M`,
+      value: formatCurrency(totalRevenue),
       change: `+${realTimeMetrics.revenueGrowth.toFixed(1)}%`,
       trend: 'up',
       icon: DollarSign,
       color: 'from-green-500 to-emerald-600',
       description: 'Crescimento sustentável da receita',
       benchmark: 'Mercado: +18%',
-      target: 'Meta: R$ 2.5M'
+      target: `Meta: ${formatCurrency(2500000)}`
     },
     {
       title: 'Performance Operacional',
@@ -328,11 +332,11 @@ export const AdvancedDashboard: React.FC = () => {
                 <div className="grid grid-cols-2 gap-4 text-sm">
                   <div className="flex items-center justify-between">
                     <span className="text-gray-600 dark:text-gray-300 font-semibold">Orçamento:</span>
-                    <span className="font-bold text-primary dark:text-white">R$ {(goal.budget / 1000000).toFixed(1)}M</span>
+                    <span className="font-bold text-primary dark:text-white">{formatCurrency(goal.budget)}</span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-gray-600 dark:text-gray-300 font-semibold">Gasto:</span>
-                    <span className="font-bold text-orange-600">R$ {(goal.spent / 1000000).toFixed(1)}M</span>
+                    <span className="font-bold text-orange-600">{formatCurrency(goal.spent)}</span>
                   </div>
                 </div>
                 

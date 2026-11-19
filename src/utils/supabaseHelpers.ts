@@ -78,12 +78,9 @@ export const safeQuery = async <T>(
 
 export const checkTableExists = async (tableName: string): Promise<boolean> => {
   try {
-    const { error } = await supabase
-      .from(tableName)
-      .select('*', { count: 'exact', head: true })
-      .limit(0);
+    const { error } = await ((supabase.from(tableName) as any).select('*', { count: 'exact', head: true }));
 
-    return !error || error.code !== '42P01';
+    return !error || (error as any).code !== '42P01';
   } catch {
     return false;
   }

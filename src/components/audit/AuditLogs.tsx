@@ -1,21 +1,34 @@
 import React, { useState } from 'react';
 import { Shield, Search, Download, Eye, User, Calendar, Activity, Plus, Edit, Trash2, LogIn } from 'lucide-react';
-import { auditLogs, users } from '../../data/mockData';
+import { useData } from '../../contexts/DataContext';
+import { Modal } from '../common/Modal';
 
 export const AuditLogs: React.FC = () => {
+  const { auditLogs, users } = useData();
   const [searchTerm, setSearchTerm] = useState('');
   const [actionFilter, setActionFilter] = useState<string>('all');
   const [userFilter, setUserFilter] = useState<string>('all');
   const [dateRange, setDateRange] = useState<string>('7days');
+  const [selectedLogId, setSelectedLogId] = useState<string | null>(null);
 
   const filteredLogs = auditLogs.filter(log => {
+    const eventDate = new Date(log.timestamp);
+    const now = new Date();
+    const daysWindow =
+      dateRange === '1day' ? 1 :
+      dateRange === '7days' ? 7 :
+      dateRange === '30days' ? 30 : 90;
+    const minDate = new Date(now);
+    minDate.setDate(now.getDate() - daysWindow);
+
     const matchesSearch = log.action.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          log.resource.toLowerCase().includes(searchTerm.toLowerCase());
     
     const matchesAction = actionFilter === 'all' || log.action.includes(actionFilter);
     const matchesUser = userFilter === 'all' || log.userId === userFilter;
+    const matchesDate = eventDate >= minDate;
     
-    return matchesSearch && matchesAction && matchesUser;
+    return matchesSearch && matchesAction && matchesUser && matchesDate;
   });
 
   const getActionIcon = (action: string) => {
@@ -40,9 +53,28 @@ export const AuditLogs: React.FC = () => {
   };
 
   const exportLogs = () => {
-    // Implementar exportação dos logs
-    console.log('Exportando logs de auditoria...');
+    const header = ['timestamp', 'userId', 'action', 'resource', 'resourceId', 'ipAddress'];
+    const rows = filteredLogs.map((log) => [
+      log.timestamp,
+      log.userId,
+      log.action,
+      log.resource,
+      log.resourceId,
+      log.ipAddress
+    ]);
+    const csv = [header, ...rows].map((row) => row.map((item) => `"${String(item ?? '')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', 'audit-logs.csv');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
+
+  const selectedLog = selectedLogId ? auditLogs.find((log) => log.id === selectedLogId) : null;
 
   return (
     <div className="space-y-6">
@@ -230,7 +262,10 @@ export const AuditLogs: React.FC = () => {
                     {log.ipAddress}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                    <button className="text-blue-600 hover:text-blue-900 flex items-center space-x-1">
+                    <button
+                      onClick={() => setSelectedLogId(log.id)}
+                      className="text-blue-600 hover:text-blue-900 flex items-center space-x-1"
+                    >
                       <Eye size={16} />
                       <span>Ver</span>
                     </button>
@@ -249,6 +284,29 @@ export const AuditLogs: React.FC = () => {
           <div className="text-gray-500">Tente ajustar os filtros de busca</div>
         </div>
       )}
+
+      <Modal
+        isOpen={!!selectedLog}
+        onClose={() => setSelectedLogId(null)}
+        title="Detalhes do Log"
+        size="lg"
+      >
+        {selectedLog && (
+          <div className="space-y-3 text-sm">
+            <p><strong>Data/Hora:</strong> {new Date(selectedLog.timestamp).toLocaleString('pt-BR')}</p>
+            <p><strong>Usuário:</strong> {getUserName(selectedLog.userId)}</p>
+            <p><strong>Ação:</strong> {selectedLog.action}</p>
+            <p><strong>Recurso:</strong> {selectedLog.resource}</p>
+            <p><strong>ID do Recurso:</strong> {selectedLog.resourceId}</p>
+            <p><strong>IP:</strong> {selectedLog.ipAddress}</p>
+            <p><strong>User Agent:</strong> {selectedLog.userAgent || 'Não informado'}</p>
+            <p><strong>Detalhes:</strong></p>
+            <pre className="bg-gray-50 p-3 rounded-lg overflow-auto max-h-60">
+{JSON.stringify(selectedLog.details || {}, null, 2)}
+            </pre>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 };

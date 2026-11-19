@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Compass, Target, TrendingUp, Calendar, Users, DollarSign, Award, Zap } from 'lucide-react';
 import { useToast } from '../../contexts/ToastContext';
+import { formatCurrency } from '../../utils/formatters';
 
 interface StrategicInitiative {
   id: string;
@@ -201,7 +202,7 @@ export const StrategicPlanning: React.FC = () => {
           <div className="text-center">
             <DollarSign size={32} className="text-blue-600 mx-auto mb-3" />
             <div className="text-3xl font-bold text-blue-900 dark:text-blue-100 mb-2">
-              R$ {(totalBudget / 1000000).toFixed(1)}M
+              {formatCurrency(totalBudget)}
             </div>
             <div className="text-sm text-blue-700 dark:text-blue-300 font-medium">Investimento Total</div>
           </div>

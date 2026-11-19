@@ -9,50 +9,51 @@ import {
   TrainingModule,
   Feedback,
   AuditLog,
-  Notification
+  Notification,
+  Visit,
+  VisitAttachment
 } from '../types';
 import { api } from '../services/api';
-import { supabase } from '../lib/supabase';
 
 interface DataContextType {
   loading: boolean;
   error: string | null;
 
-  // Companies
+  // Empresas
   companies: Company[];
   addCompany: (company: Omit<Company, 'id' | 'createdAt' | 'updatedAt'>) => Promise<void>;
   updateCompany: (id: string, company: Partial<Company>) => Promise<void>;
   deleteCompany: (id: string) => Promise<void>;
 
-  // Users
+  // Usuários
   users: User[];
   addUser: (user: Omit<User, 'id' | 'createdAt' | 'updatedAt'>) => Promise<void>;
   updateUser: (id: string, user: Partial<User>) => Promise<void>;
   deleteUser: (id: string) => Promise<void>;
 
-  // Projects
+  // Projetos
   projects: Project[];
-  addProject: (project: Omit<Project, 'id' | 'createdAt' | 'updatedAt'>) => Promise<void>;
-  updateProject: (id: string, project: Partial<Project>) => Promise<void>;
+  addProject: (project: Omit<Project, 'id' | 'createdAt' | 'updatedAt'>) => Promise<Project>;
+  updateProject: (id: string, project: Partial<Project>) => Promise<Project>;
   deleteProject: (id: string) => Promise<void>;
 
-  // Tasks
+  // Tarefas
   tasks: Task[];
   addTask: (task: Omit<Task, 'id' | 'createdAt' | 'updatedAt'>) => Promise<void>;
   updateTask: (id: string, task: Partial<Task>) => Promise<void>;
   deleteTask: (id: string) => Promise<void>;
 
-  // Risks
+  // Riscos
   risks: Risk[];
   addRisk: (risk: Omit<Risk, 'id' | 'createdAt' | 'updatedAt'>) => Promise<void>;
   updateRisk: (id: string, risk: Partial<Risk>) => Promise<void>;
   deleteRisk: (id: string) => Promise<void>;
 
-  // Messages
+  // Mensagens
   messages: Message[];
   addMessage: (message: Omit<Message, 'id' | 'timestamp'>) => Promise<void>;
 
-  // Training Modules
+  // Módulos de treinamento
   trainingModules: TrainingModule[];
   addTrainingModule: (module: Omit<TrainingModule, 'id' | 'createdAt' | 'updatedAt'>) => Promise<void>;
   updateTrainingModule: (id: string, module: Partial<TrainingModule>) => Promise<void>;
@@ -64,16 +65,24 @@ interface DataContextType {
   updateFeedback: (id: string, feedback: Partial<Feedback>) => Promise<void>;
   deleteFeedback: (id: string) => Promise<void>;
 
-  // Audit Logs
+  // Logs de auditoria
   auditLogs: AuditLog[];
 
-  // Notifications
+  // Visitas
+  visits: Visit[];
+  addVisit: (visit: Omit<Visit, 'id' | 'createdAt' | 'updatedAt'>) => Promise<void>;
+  updateVisit: (id: string, visit: Partial<Visit>) => Promise<void>;
+  deleteVisit: (id: string) => Promise<void>;
+  uploadVisitAttachments: (visitId: string, files: File[]) => Promise<void>;
+  deleteVisitAttachment: (visitId: string, attachmentId: string) => Promise<void>;
+
+  // Notificações
   notifications: Notification[];
   addNotification: (notification: Omit<Notification, 'id' | 'createdAt'>) => void;
   markNotificationAsRead: (id: string) => Promise<void>;
   deleteNotification: (id: string) => void;
 
-  // Refresh data
+  // Recarregar dados
   refreshData: () => Promise<void>;
 }
 
@@ -82,6 +91,10 @@ const DataContext = createContext<DataContextType | undefined>(undefined);
 export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Garante que carregamos apenas após o AuthProvider restaurar o JWT.
+  // Isso evita chamadas protegidas com token ausente/ inválido (que podem virar 400).
+  const [authGate, setAuthGate] = useState(false);
 
   const [companies, setCompanies] = useState<Company[]>([]);
   const [users, setUsers] = useState<User[]>([]);
@@ -92,6 +105,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [trainingModules, setTrainingModules] = useState<TrainingModule[]>([]);
   const [feedbacks, setFeedbacks] = useState<Feedback[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [visits, setVisits] = useState<Visit[]>([]);
   const [notifications, setNotifications] = useState<Notification[]>([]);
 
   const loadData = async () => {
@@ -99,7 +113,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       setLoading(true);
       setError(null);
 
-      const [companiesData, usersData, projectsData, tasksData, risksData, messagesData, trainingData, feedbacksData, notificationsData] = await Promise.all([
+      const [companiesData, usersData, projectsData, tasksData, risksData, messagesData, trainingData, feedbacksData, visitsData, notificationsData, auditLogsData] = await Promise.all([
         api.companies.getAll().catch(() => []),
         api.users.getAll().catch(() => []),
         api.projects.getAll().catch(() => []),
@@ -108,7 +122,9 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         api.messages.getAll().catch(() => []),
         api.trainingModules.getAll().catch(() => []),
         api.feedbacks.getAll().catch(() => []),
-        api.notifications.getAll().catch(() => [])
+        api.visits.getAll().catch(() => []),
+        api.notifications.getAll().catch(() => []),
+        api.auditLogs.getAll().catch(() => [])
       ]);
 
       setCompanies(companiesData);
@@ -119,7 +135,9 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       setMessages(messagesData);
       setTrainingModules(trainingData);
       setFeedbacks(feedbacksData);
+      setVisits(visitsData);
       setNotifications(notificationsData);
+      setAuditLogs(auditLogsData);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load data');
       console.error('Error loading data:', err);
@@ -129,41 +147,28 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   useEffect(() => {
+    // Se não houver um token válido, não dispare as requisições.
+    // O AuthProvider já valida o JWT antes de setar user.
+    const token = localStorage.getItem('authToken') || localStorage.getItem('auth_token');
+    // Apenas presença do token pode ser suficiente no browser,
+    // mas em testes (jest/jsdom) pode não existir; ainda assim não dispare requisições.
+    setAuthGate(Boolean(token && token.length > 20));
+  }, []);
+
+  useEffect(() => {
+    if (!authGate) return;
+
     loadData();
 
-    const companiesChannel = supabase
-      .channel('companies_changes')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'companies' }, () => {
-        api.companies.getAll().then(data => setCompanies(data)).catch(() => {});
-      })
-      .subscribe();
-
-    const projectsChannel = supabase
-      .channel('projects_changes')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'projects' }, () => {
-        api.projects.getAll().then(data => setProjects(data)).catch(() => {});
-      })
-      .subscribe();
-
-    const tasksChannel = supabase
-      .channel('tasks_changes')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, () => {
-        api.tasks.getAll().then(data => setTasks(data)).catch(() => {});
-      })
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(companiesChannel);
-      supabase.removeChannel(projectsChannel);
-      supabase.removeChannel(tasksChannel);
-    };
-  }, []);
+    // Atualizações em tempo real foram removidas; usa conexão direta com PostgreSQL
+    // Se tempo real voltar a ser necessário, implemente WebSocket no backend
+  }, [authGate]);
 
   const refreshData = async () => {
     await loadData();
   };
 
-  // Companies CRUD
+  // CRUD de empresas
   const addCompany = async (companyData: Omit<Company, 'id' | 'createdAt' | 'updatedAt'>) => {
     try {
       const newCompany = await api.companies.create(companyData);
@@ -196,7 +201,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   };
 
-  // Users CRUD
+  // CRUD de usuários
   const addUser = async (userData: Omit<User, 'id' | 'createdAt' | 'updatedAt'>) => {
     try {
       const newUser = await api.users.create(userData);
@@ -229,11 +234,12 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   };
 
-  // Projects CRUD
+  // CRUD de projetos
   const addProject = async (projectData: Omit<Project, 'id' | 'createdAt' | 'updatedAt'>) => {
     try {
       const newProject = await api.projects.create(projectData);
       setProjects(prev => [...prev, newProject]);
+      return newProject;
     } catch (err) {
       console.error('Error adding project:', err);
       throw err;
@@ -246,6 +252,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       setProjects(prev => prev.map(project =>
         project.id === id ? updatedProject : project
       ));
+      return updatedProject;
     } catch (err) {
       console.error('Error updating project:', err);
       throw err;
@@ -262,7 +269,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   };
 
-  // Tasks CRUD
+  // CRUD de tarefas
   const addTask = async (taskData: Omit<Task, 'id' | 'createdAt' | 'updatedAt'>) => {
     try {
       const newTask = await api.tasks.create(taskData);
@@ -346,7 +353,8 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   // Training Modules CRUD
   const addTrainingModule = async (moduleData: Omit<TrainingModule, 'id' | 'createdAt' | 'updatedAt'>) => {
     try {
-      await refreshData();
+      const newModule = await api.trainingModules.create(moduleData);
+      setTrainingModules(prev => [...prev, newModule]);
     } catch (err) {
       console.error('Error adding training module:', err);
       throw err;
@@ -355,7 +363,10 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const updateTrainingModule = async (id: string, moduleData: Partial<TrainingModule>) => {
     try {
-      await refreshData();
+      const updatedModule = await api.trainingModules.update(id, moduleData);
+      setTrainingModules(prev => prev.map(module =>
+        module.id === id ? updatedModule : module
+      ));
     } catch (err) {
       console.error('Error updating training module:', err);
       throw err;
@@ -364,7 +375,8 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const deleteTrainingModule = async (id: string) => {
     try {
-      await refreshData();
+      await api.trainingModules.delete(id);
+      setTrainingModules(prev => prev.filter(module => module.id !== id));
     } catch (err) {
       console.error('Error deleting training module:', err);
       throw err;
@@ -384,7 +396,10 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const updateFeedback = async (id: string, feedbackData: Partial<Feedback>) => {
     try {
-      await refreshData();
+      const updatedFeedback = await api.feedbacks.update(id, feedbackData);
+      setFeedbacks(prev => prev.map(feedback =>
+        feedback.id === id ? updatedFeedback : feedback
+      ));
     } catch (err) {
       console.error('Error updating feedback:', err);
       throw err;
@@ -393,21 +408,90 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const deleteFeedback = async (id: string) => {
     try {
-      await refreshData();
+      await api.feedbacks.delete(id);
+      setFeedbacks(prev => prev.filter(feedback => feedback.id !== id));
     } catch (err) {
       console.error('Error deleting feedback:', err);
       throw err;
     }
   };
 
+  // Visits CRUD
+  const addVisit = async (visitData: Omit<Visit, 'id' | 'createdAt' | 'updatedAt'>) => {
+    try {
+      const newVisit = await api.visits.create(visitData);
+      setVisits(prev => [...prev, newVisit]);
+    } catch (err) {
+      console.error('Error adding visit:', err);
+      throw err;
+    }
+  };
+
+  const updateVisit = async (id: string, visitData: Partial<Visit>) => {
+    try {
+      const updatedVisit = await api.visits.update(id, visitData);
+      setVisits(prev => prev.map(visit =>
+        visit.id === id ? updatedVisit : visit
+      ));
+    } catch (err) {
+      console.error('Error updating visit:', err);
+      throw err;
+    }
+  };
+
+  const deleteVisit = async (id: string) => {
+    try {
+      await api.visits.delete(id);
+      setVisits(prev => prev.filter(visit => visit.id !== id));
+    } catch (err) {
+      console.error('Error deleting visit:', err);
+      throw err;
+    }
+  };
+
+  const uploadVisitAttachments = async (visitId: string, files: File[]) => {
+    try {
+      const newAttachments = await api.visits.uploadAttachments(visitId, files);
+      setVisits(prev => prev.map(visit =>
+        visit.id === visitId
+          ? { ...visit, attachments: [...visit.attachments, ...newAttachments] }
+          : visit
+      ));
+    } catch (err) {
+      console.error('Error uploading attachments:', err);
+      throw err;
+    }
+  };
+
+  const deleteVisitAttachment = async (visitId: string, attachmentId: string) => {
+    try {
+      await api.visits.deleteAttachment(visitId, attachmentId);
+      setVisits(prev => prev.map(visit =>
+        visit.id === visitId
+          ? { ...visit, attachments: visit.attachments.filter(a => a.id !== attachmentId) }
+          : visit
+      ));
+    } catch (err) {
+      console.error('Error deleting attachment:', err);
+      throw err;
+    }
+  };
+
   // Notifications
   const addNotification = (notificationData: Omit<Notification, 'id' | 'createdAt'>) => {
-    const newNotification: Notification = {
-      ...notificationData,
-      id: crypto.randomUUID(),
-      createdAt: new Date().toISOString()
-    };
-    setNotifications(prev => [newNotification, ...prev]);
+    void api.notifications.create(notificationData)
+      .then((createdNotification) => {
+        setNotifications(prev => [createdNotification, ...prev]);
+      })
+      .catch((err) => {
+        console.error('Error creating notification:', err);
+        const fallbackNotification: Notification = {
+          ...notificationData,
+          id: crypto.randomUUID(),
+          createdAt: new Date().toISOString()
+        };
+        setNotifications(prev => [fallbackNotification, ...prev]);
+      });
   };
 
   const markNotificationAsRead = async (id: string) => {
@@ -425,6 +509,10 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const deleteNotification = (id: string) => {
+    void api.notifications.delete(id)
+      .catch((err) => {
+        console.error('Error deleting notification:', err);
+      });
     setNotifications(prev => prev.filter(notification => notification.id !== id));
   };
 
@@ -457,6 +545,12 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     addTrainingModule,
     updateTrainingModule,
     deleteTrainingModule,
+    visits,
+    addVisit,
+    updateVisit,
+    deleteVisit,
+    uploadVisitAttachments,
+    deleteVisitAttachment,
     feedbacks,
     addFeedback,
     updateFeedback,

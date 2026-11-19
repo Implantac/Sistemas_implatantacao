@@ -108,13 +108,19 @@ export const SmartForm: React.FC<SmartFormProps> = ({
   };
 
   const renderField = (field: FormField) => {
-    const fieldValue = values[field.name] || '';
+    const fieldValue = values[field.name];
     const fieldError = errors[field.name];
     const isFieldTouched = touched[field.name];
+    const normalizedValue =
+      typeof fieldValue === 'string' || typeof fieldValue === 'number'
+        ? fieldValue
+        : fieldValue == null
+          ? ''
+          : String(fieldValue);
 
     const commonProps = {
       id: field.name,
-      value: fieldValue,
+      value: normalizedValue,
       onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
         const newValue = field.mask ? applyMask(e.target.value, field.mask) : e.target.value;
         setValue(field.name, newValue);

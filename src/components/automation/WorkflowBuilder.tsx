@@ -13,7 +13,8 @@ import {
   User,
   Database,
   Code,
-  Filter
+  Filter,
+  Zap
 } from 'lucide-react';
 
 interface WorkflowNode {

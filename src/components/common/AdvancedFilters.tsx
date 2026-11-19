@@ -52,6 +52,11 @@ export const AdvancedFilters: React.FC<AdvancedFiltersProps> = ({
   const activeFiltersCount = Object.values(filterValues).filter(value => 
     value !== '' && value !== null && value !== undefined
   ).length;
+  const toInputValue = (value: unknown): string | number | readonly string[] => {
+    if (typeof value === 'string' || typeof value === 'number') return value;
+    if (Array.isArray(value) && value.every(item => typeof item === 'string')) return value;
+    return '';
+  };
 
   return (
     <div className={`bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 ${className}`}>
@@ -100,7 +105,7 @@ export const AdvancedFilters: React.FC<AdvancedFiltersProps> = ({
                 
                 {filter.type === 'select' ? (
                   <select
-                    value={filterValues[filter.key] || ''}
+                    value={toInputValue(filterValues[filter.key])}
                     onChange={(e) => handleFilterChange(filter.key, e.target.value)}
                     className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-accent focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
                   >
@@ -114,14 +119,14 @@ export const AdvancedFilters: React.FC<AdvancedFiltersProps> = ({
                 ) : filter.type === 'date' ? (
                   <input
                     type="date"
-                    value={filterValues[filter.key] || ''}
+                    value={toInputValue(filterValues[filter.key])}
                     onChange={(e) => handleFilterChange(filter.key, e.target.value)}
                     className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-accent focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
                   />
                 ) : filter.type === 'number' ? (
                   <input
                     type="number"
-                    value={filterValues[filter.key] || ''}
+                    value={toInputValue(filterValues[filter.key])}
                     onChange={(e) => handleFilterChange(filter.key, e.target.value)}
                     placeholder={filter.placeholder}
                     className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-accent focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
@@ -129,7 +134,7 @@ export const AdvancedFilters: React.FC<AdvancedFiltersProps> = ({
                 ) : (
                   <input
                     type="text"
-                    value={filterValues[filter.key] || ''}
+                    value={toInputValue(filterValues[filter.key])}
                     onChange={(e) => handleFilterChange(filter.key, e.target.value)}
                     placeholder={filter.placeholder}
                     className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-accent focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-white"

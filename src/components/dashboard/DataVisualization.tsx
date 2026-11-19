@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { BarChart3, PieChart, TrendingUp, Activity, Target, Zap, RefreshCw } from 'lucide-react';
-import { projects, tasks, risks } from '../../data/mockData';
+import { useData } from '../../contexts/DataContext';
+import { useToast } from '../../contexts/ToastContext';
 
 interface ChartConfig {
   id: string;
@@ -13,6 +14,8 @@ interface ChartConfig {
 }
 
 export const DataVisualization: React.FC = () => {
+  const { projects, tasks, risks } = useData();
+  const { showInfo, showSuccess } = useToast();
   const [selectedChart, setSelectedChart] = useState('projects_status');
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [chartData, setChartData] = useState<any[]>([]);
@@ -170,8 +173,9 @@ export const DataVisualization: React.FC = () => {
                     d={`M 100 100 L ${x1} ${y1} A 80 80 0 ${largeArcFlag} 1 ${x2} ${y2} Z`}
                     fill={item.color}
                     className="hover:opacity-80 transition-opacity cursor-pointer"
-                    title={`${item.label}: ${item.value} (${percentage.toFixed(1)}%)`}
-                  />
+                  >
+                    <title>{`${item.label}: ${item.value} (${percentage.toFixed(1)}%)`}</title>
+                  </path>
                 );
               })}
             </svg>

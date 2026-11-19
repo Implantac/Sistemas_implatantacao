@@ -190,7 +190,7 @@ export const DashboardWidgets: React.FC = () => {
   };
 
   const refreshWidget = (id: string) => {
-    console.log('Refreshing widget:', id);
+    void id;
   };
 
   const getWidgetClassName = (size: Widget['size']) => {

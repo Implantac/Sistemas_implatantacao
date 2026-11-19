@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Search, Building2, Loader2, CheckCircle, AlertCircle, MapPin, Phone, Mail } from 'lucide-react';
 import { useToast } from '../../contexts/ToastContext';
+import { formatCurrency } from '../../utils/formatters';
 
 interface CNPJLookupProps {
   onCompanyFound: (company: any) => void;
@@ -51,7 +52,7 @@ export const CNPJLookup: React.FC<CNPJLookupProps> = ({ onCompanyFound, onCancel
     let formatted = cleaned;
     
     if (cleaned.length >= 2) {
-      formatted = cleaned.replace(/(\d{2})(\d{0,3})(\d{0,3})(\d{0,4})(\d{0,2})/, (match, p1, p2, p3, p4, p5) => {
+      formatted = cleaned.replace(/(\d{2})(\d{0,3})(\d{0,3})(\d{0,4})(\d{0,2})/, (_match, p1, p2, p3, p4, p5) => {
         let result = p1;
         if (p2) result += '.' + p2;
         if (p3) result += '.' + p3;
@@ -75,7 +76,7 @@ export const CNPJLookup: React.FC<CNPJLookupProps> = ({ onCompanyFound, onCancel
     const cleanedCNPJ = cnpj.replace(/\D/g, '');
 
     try {
-      const response = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${cleanedCNPJ}`);
+      const response = await fetch(`/api/cnpj/${cleanedCNPJ}`);
 
       if (!response.ok) {
         throw new Error('CNPJ não encontrado');
@@ -178,13 +179,6 @@ export const CNPJLookup: React.FC<CNPJLookupProps> = ({ onCompanyFound, onCancel
     if (e.key === 'Enter' && !isSearching) {
       handleSearch();
     }
-  };
-
-  const formatFileSize = (bytes: number) => {
-    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-    if (bytes === 0) return '0 Bytes';
-    const i = Math.floor(Math.log(bytes) / Math.log(1024));
-    return `${Math.round(bytes / Math.pow(1024, i) * 100) / 100} ${sizes[i]}`;
   };
 
   return (
@@ -348,7 +342,7 @@ export const CNPJLookup: React.FC<CNPJLookupProps> = ({ onCompanyFound, onCancel
                   <div>
                     <span className="text-gray-600 dark:text-gray-300">Capital Social: </span>
                     <span className="font-medium text-primary dark:text-white">
-                      R$ {companyData.additionalInfo.capital_social.toLocaleString('pt-BR')}
+                      {formatCurrency(companyData.additionalInfo.capital_social)}
                     </span>
                   </div>
                 )}

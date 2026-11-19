@@ -1,0 +1,36 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: implantacao_postgres_local
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: implantacao
+      POSTGRES_USER: implantacao
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+    ports:
+      - "5440:5432"
+    volumes:
+      - implantacao_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U implantacao -d implantacao"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  mailpit:
+    image: axllent/mailpit:v1.21
+    container_name: implantacao_mailpit_local
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  implantacao_postgres_data:

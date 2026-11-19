@@ -14,7 +14,6 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
   value,
   max = 100,
   size = 'md',
-  color = 'primary',
   showLabel = true,
   label,
   className = ''

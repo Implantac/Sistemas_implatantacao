@@ -2,18 +2,18 @@ import React, { useState } from 'react';
 import { Plus, Filter, AlertTriangle, TrendingUp, TrendingDown } from 'lucide-react';
 import { RiskCard } from './RiskCard';
 import { RiskForm } from './RiskForm';
-import { risks } from '../../data/mockData';
 import { Risk } from '../../types';
 import { useToast } from '../../contexts/ToastContext';
 import { useData } from '../../contexts/DataContext';
 import { PageHeader } from '../layout/PageHeader';
 import { EmptyState } from '../common/EmptyState';
 import { Modal } from '../common/Modal';
+import { QualityGovernancePanel } from './QualityGovernancePanel';
 
 export const RiskManagement: React.FC = () => {
   const { showSuccess, showInfo, showError } = useToast();
-  const { risks: dataRisks, addRisk, updateRisk, deleteRisk } = useData();
-  const [filteredRisks, setFilteredRisks] = useState<Risk[]>(risks);
+  const { risks: dataRisks, addRisk, updateRisk, deleteRisk, users } = useData();
+  const [filteredRisks, setFilteredRisks] = useState<Risk[]>([]);
   const [filterLevel, setFilterLevel] = useState<string>('all');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [showAddModal, setShowAddModal] = useState(false);
@@ -100,6 +100,8 @@ export const RiskManagement: React.FC = () => {
           </button>
         }
       />
+
+      <QualityGovernancePanel users={users} />
 
       {/* Risk Statistics */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">

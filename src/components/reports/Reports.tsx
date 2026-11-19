@@ -1,12 +1,54 @@
-import React, { useState } from 'react';
-import { FileText, Download, Calendar, BarChart3, TrendingUp, Users } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { FileText, Download, Calendar, BarChart3, TrendingUp, Users, Trash2, ShieldAlert } from 'lucide-react';
 import { useToast } from '../../contexts/ToastContext';
 import { PageHeader } from '../layout/PageHeader';
+import { api } from '../../services/api';
+import { useData } from '../../contexts/DataContext';
+import { canViewProjectFinancials } from '../../utils/permissions';
+import type { User } from '../../types';
 
-export const Reports: React.FC = () => {
-  const { showSuccess, showInfo } = useToast();
+type ReportFormat = 'pdf' | 'excel' | 'csv';
+
+interface GeneratedReportItem {
+  id: string;
+  name: string;
+  type: string;
+  date: string;
+  size: string;
+  format: string;
+}
+
+interface ScheduledReportItem {
+  id: string;
+  schedule: 'daily' | 'weekly' | 'monthly';
+  email?: string;
+  createdAt: string;
+  nextRun: string;
+  lastRun: string | null;
+  active: boolean;
+  config: {
+    title: string;
+  };
+}
+
+interface ReportsProps {
+  userRole?: User['role'];
+}
+
+export const Reports: React.FC<ReportsProps> = ({ userRole = 'trainee' }) => {
+  const { showSuccess, showInfo, showError } = useToast();
+  const { visits } = useData();
+  const canAccessReports = canViewProjectFinancials(userRole);
   const [selectedPeriod, setSelectedPeriod] = useState('current_month');
   const [selectedReport, setSelectedReport] = useState('progress');
+  const [selectedFormat, setSelectedFormat] = useState<ReportFormat>('pdf');
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [isScheduling, setIsScheduling] = useState(false);
+  const [recentReports, setRecentReports] = useState<GeneratedReportItem[]>([]);
+  const [scheduledReports, setScheduledReports] = useState<ScheduledReportItem[]>([]);
+  const [scheduleFrequency, setScheduleFrequency] = useState<'daily' | 'weekly' | 'monthly'>('weekly');
+  const [scheduleEmail, setScheduleEmail] = useState('');
+  const [templatesLoaded, setTemplatesLoaded] = useState(false);
 
   const reportTypes = [
     { id: 'progress', name: 'Relatório de Progresso', icon: TrendingUp, description: 'Acompanhamento detalhado do progresso dos projetos' },
@@ -15,47 +57,197 @@ export const Reports: React.FC = () => {
     { id: 'risks', name: 'Relatório de Riscos', icon: FileText, description: 'Status e mitigação de riscos' }
   ];
 
-  const recentReports = [
-    {
-      id: '1',
-      name: 'Relatório Semanal - Semana 10',
-      type: 'Progresso',
-      date: '2024-03-08',
-      size: '2.3 MB',
-      format: 'PDF'
-    },
-    {
-      id: '2',
-      name: 'Análise Financeira - Março',
-      type: 'Financeiro',
-      date: '2024-03-01',
-      size: '1.8 MB',
-      format: 'Excel'
-    },
-    {
-      id: '3',
-      name: 'Performance da Equipe - Q1',
-      type: 'Equipe',
-      date: '2024-02-28',
-      size: '3.1 MB',
-      format: 'PDF'
-    },
-    {
-      id: '4',
-      name: 'Análise de Riscos - Fevereiro',
-      type: 'Riscos',
-      date: '2024-02-25',
-      size: '1.5 MB',
-      format: 'PDF'
-    }
-  ];
-
-  const generateReport = () => {
-    showInfo('Gerando Relatório', `Gerando relatório de ${selectedReport} para o período ${selectedPeriod}...`);
-    setTimeout(() => {
-      showSuccess('Relatório Gerado', 'Seu relatório foi gerado com sucesso e está pronto para download!');
-    }, 2000);
+  const periodMap: Record<string, number> = {
+    current_week: 7,
+    current_month: 30,
+    last_month: 30,
+    current_quarter: 90,
+    custom: 30
   };
+
+  const selectedReportLabel = reportTypes.find(r => r.id === selectedReport)?.name || 'Relatório';
+
+  const reportStats = useMemo(() => {
+    const completedVisits = visits.filter(v => v.status === 'completed').length;
+    const completionRate = visits.length > 0 ? Math.round((completedVisits / visits.length) * 100) : 0;
+
+    return {
+      generated: recentReports.length,
+      deliveryRate: completionRate,
+      scheduled: scheduledReports.length,
+      downloads: recentReports.reduce((acc) => acc + 1, 0)
+    };
+  }, [recentReports, scheduledReports.length, visits]);
+
+  useEffect(() => {
+    const stored = localStorage.getItem('generatedVisitReports');
+    if (stored) {
+      try {
+        setRecentReports(JSON.parse(stored));
+      } catch {
+        setRecentReports([]);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem('generatedVisitReports', JSON.stringify(recentReports));
+  }, [recentReports]);
+
+  useEffect(() => {
+    const loadTemplates = async () => {
+      try {
+        await api.visitReports.getTemplates();
+        setTemplatesLoaded(true);
+      } catch {
+        setTemplatesLoaded(false);
+      }
+    };
+    loadTemplates();
+  }, []);
+
+  useEffect(() => {
+    const loadSchedules = async () => {
+      try {
+        const schedules = await api.visitReports.listSchedules();
+        setScheduledReports(schedules);
+      } catch {
+        setScheduledReports([]);
+      }
+    };
+    loadSchedules();
+  }, []);
+
+  const getDateRange = (period: string) => {
+    const days = periodMap[period] ?? 30;
+    const end = new Date();
+    const start = new Date();
+    start.setDate(end.getDate() - days);
+    return {
+      start: start.toISOString().split('T')[0],
+      end: end.toISOString().split('T')[0]
+    };
+  };
+
+  const generateReport = async () => {
+    setIsGenerating(true);
+    showInfo('Gerando Relatório', `Gerando ${selectedReportLabel}...`);
+    try {
+      const config = {
+        title: selectedReportLabel,
+        dateRange: getDateRange(selectedPeriod),
+        filters: {},
+        includeFields: {
+          basicInfo: true,
+          checklist: true,
+          attachments: true,
+          comments: false,
+          history: false,
+          location: false
+        },
+        format: selectedFormat
+      };
+
+      await api.visitReports.preview(config);
+      const blob = await api.visitReports.generate(config);
+      const url = URL.createObjectURL(blob);
+      const extension = selectedFormat === 'excel' ? 'xlsx' : selectedFormat;
+      const filename = `${selectedReport.replace(/\s+/g, '-').toLowerCase()}-${new Date().toISOString().split('T')[0]}.${extension}`;
+
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+
+      const sizeMb = `${(blob.size / (1024 * 1024)).toFixed(2)} MB`;
+      const reportItem: GeneratedReportItem = {
+        id: crypto.randomUUID(),
+        name: selectedReportLabel,
+        type: selectedReportLabel.replace('Relatório de ', ''),
+        date: new Date().toISOString(),
+        size: sizeMb,
+        format: selectedFormat.toUpperCase()
+      };
+
+      setRecentReports((prev) => [reportItem, ...prev].slice(0, 10));
+      showSuccess('Relatório Gerado', 'Download iniciado com sucesso.');
+    } catch (error) {
+      console.error('Error generating report:', error);
+      showError('Erro', 'Não foi possível gerar o relatório.');
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const scheduleReport = async () => {
+    setIsScheduling(true);
+    try {
+      const config = {
+        title: selectedReportLabel,
+        dateRange: getDateRange(selectedPeriod),
+        filters: {},
+        includeFields: {
+          basicInfo: true,
+          checklist: true,
+          attachments: true,
+          comments: false,
+          history: false,
+          location: false
+        },
+        format: selectedFormat
+      };
+
+      await api.visitReports.schedule({
+        config,
+        schedule: scheduleFrequency,
+        email: scheduleEmail.trim() || undefined
+      });
+
+      const schedules = await api.visitReports.listSchedules();
+      setScheduledReports(schedules);
+      showSuccess('Relatório agendado', 'Agendamento criado com sucesso.');
+    } catch (error) {
+      console.error('Error scheduling report:', error);
+      showError('Erro', 'Não foi possível agendar o relatório.');
+    } finally {
+      setIsScheduling(false);
+    }
+  };
+
+  const deleteSchedule = async (id: string) => {
+    try {
+      await api.visitReports.deleteSchedule(id);
+      setScheduledReports((prev) => prev.filter((item) => item.id !== id));
+      showSuccess('Agendamento removido', 'O agendamento foi cancelado.');
+    } catch (error) {
+      console.error('Error deleting schedule:', error);
+      showError('Erro', 'Não foi possível remover o agendamento.');
+    }
+  };
+
+  if (!canAccessReports) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Relatórios e Análises"
+          description="Acesso restrito para seu perfil de usuário"
+          breadcrumbs={[
+            { label: 'Dashboard', onClick: () => {} },
+            { label: 'Relatórios' }
+          ]}
+        />
+
+        <div className="bg-white p-8 rounded-xl border border-gray-200 text-center">
+          <ShieldAlert className="mx-auto h-12 w-12 text-amber-500 mb-4" />
+          <h3 className="text-lg font-semibold text-primary mb-2">Acesso restrito</h3>
+          <p className="text-gray-600">
+            Apenas administradores e gerentes de projeto podem visualizar relatórios.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -69,10 +261,11 @@ export const Reports: React.FC = () => {
         actions={
           <button
             onClick={generateReport}
+            disabled={isGenerating}
             className="bg-accent text-white px-4 py-2 rounded-lg hover:bg-accent-dark transition-colors flex items-center space-x-2"
           >
             <FileText size={20} />
-            <span>Gerar Relatório</span>
+            <span>{isGenerating ? 'Gerando...' : 'Gerar Relatório'}</span>
           </button>
         }
       />
@@ -136,11 +329,17 @@ export const Reports: React.FC = () => {
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">Formato</label>
               <div className="grid grid-cols-2 gap-3">
-                <button className="flex items-center justify-center p-3 border border-gray-300 rounded-lg hover:border-accent hover:bg-accent-light transition-colors">
+                <button
+                  onClick={() => setSelectedFormat('pdf')}
+                  className={`flex items-center justify-center p-3 border rounded-lg transition-colors ${selectedFormat === 'pdf' ? 'border-accent bg-accent-light' : 'border-gray-300 hover:border-accent hover:bg-accent-light'}`}
+                >
                   <FileText size={16} className="mr-2 text-danger" />
                   <span className="text-sm">PDF</span>
                 </button>
-                <button className="flex items-center justify-center p-3 border border-gray-300 rounded-lg hover:border-accent hover:bg-accent-light transition-colors">
+                <button
+                  onClick={() => setSelectedFormat('excel')}
+                  className={`flex items-center justify-center p-3 border rounded-lg transition-colors ${selectedFormat === 'excel' ? 'border-accent bg-accent-light' : 'border-gray-300 hover:border-accent hover:bg-accent-light'}`}
+                >
                   <BarChart3 size={16} className="mr-2 text-success" />
                   <span className="text-sm">Excel</span>
                 </button>
@@ -172,13 +371,66 @@ export const Reports: React.FC = () => {
         </div>
       </div>
 
+      {/* Schedule Reports */}
+      <div className="bg-white p-6 rounded-xl border border-gray-200">
+        <h3 className="text-lg font-semibold text-primary mb-4">Agendamento de Relatórios</h3>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <select
+            value={scheduleFrequency}
+            onChange={(e) => setScheduleFrequency(e.target.value as 'daily' | 'weekly' | 'monthly')}
+            className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-accent focus:border-transparent"
+          >
+            <option value="daily">Diário</option>
+            <option value="weekly">Semanal</option>
+            <option value="monthly">Mensal</option>
+          </select>
+          <input
+            type="email"
+            value={scheduleEmail}
+            onChange={(e) => setScheduleEmail(e.target.value)}
+            placeholder="email@exemplo.com (opcional)"
+            className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-accent focus:border-transparent"
+          />
+          <button
+            onClick={scheduleReport}
+            disabled={isScheduling}
+            className="bg-slate-900 text-white px-4 py-2 rounded-lg hover:bg-slate-800 transition-colors"
+          >
+            {isScheduling ? 'Agendando...' : 'Agendar Atual'}
+          </button>
+        </div>
+
+        <div className="mt-4 space-y-2">
+          {scheduledReports.length === 0 && (
+            <p className="text-sm text-gray-500">Nenhum relatório agendado.</p>
+          )}
+          {scheduledReports.map((item) => (
+            <div key={item.id} className="flex items-center justify-between p-3 border border-gray-200 rounded-lg">
+              <div>
+                <p className="text-sm font-medium text-primary">{item.config?.title || 'Relatório'}</p>
+                <p className="text-xs text-gray-600">
+                  {item.schedule} • Próxima execução: {new Date(item.nextRun).toLocaleString('pt-BR')}
+                </p>
+              </div>
+              <button
+                onClick={() => deleteSchedule(item.id)}
+                className="p-2 text-red-600 hover:bg-red-50 rounded-lg"
+                title="Cancelar agendamento"
+              >
+                <Trash2 size={16} />
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+
       {/* Recent Reports */}
       <div className="bg-white p-6 rounded-xl border border-gray-200">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-lg font-semibold text-primary">Relatórios Recentes</h3>
-          <button className="text-sm text-accent hover:text-accent-dark font-medium">
-            Ver todos
-          </button>
+          <span className={`text-sm font-medium ${templatesLoaded ? 'text-green-600' : 'text-yellow-600'}`}>
+            {templatesLoaded ? 'Templates online' : 'Templates indisponíveis'}
+          </span>
         </div>
 
         <div className="space-y-3">
@@ -219,7 +471,7 @@ export const Reports: React.FC = () => {
           <div className="p-3 bg-blue-100 rounded-full inline-block mb-3">
             <FileText className="h-6 w-6 text-info" />
           </div>
-          <div className="text-2xl font-bold text-primary mb-1">47</div>
+          <div className="text-2xl font-bold text-primary mb-1">{reportStats.generated}</div>
           <div className="text-sm text-gray-600">Relatórios Gerados</div>
         </div>
 
@@ -227,7 +479,7 @@ export const Reports: React.FC = () => {
           <div className="p-3 bg-green-100 rounded-full inline-block mb-3">
             <TrendingUp className="h-6 w-6 text-success" />
           </div>
-          <div className="text-2xl font-bold text-primary mb-1">98%</div>
+          <div className="text-2xl font-bold text-primary mb-1">{reportStats.deliveryRate}%</div>
           <div className="text-sm text-gray-600">Taxa de Entrega</div>
         </div>
 
@@ -235,7 +487,7 @@ export const Reports: React.FC = () => {
           <div className="p-3 bg-orange-100 rounded-full inline-block mb-3">
             <Calendar className="h-6 w-6 text-warning" />
           </div>
-          <div className="text-2xl font-bold text-primary mb-1">12</div>
+          <div className="text-2xl font-bold text-primary mb-1">{reportStats.scheduled}</div>
           <div className="text-sm text-gray-600">Relatórios Agendados</div>
         </div>
 
@@ -243,7 +495,7 @@ export const Reports: React.FC = () => {
           <div className="p-3 bg-purple-100 rounded-full inline-block mb-3">
             <Download className="h-6 w-6 text-violet" />
           </div>
-          <div className="text-2xl font-bold text-primary mb-1">156</div>
+          <div className="text-2xl font-bold text-primary mb-1">{reportStats.downloads}</div>
           <div className="text-sm text-gray-600">Downloads</div>
         </div>
       </div>

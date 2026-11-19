@@ -153,7 +153,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task, onEdit, onDelete }) =>
       <div className="space-y-2 text-sm text-gray-600 dark:text-gray-300">
         <div className="flex items-center space-x-2">
           <User size={14} />
-          <span>{task.assignee.name}</span>
+          <span>{task.assignee?.name || (task as any).assigneeId || 'Não atribuído'}</span>
         </div>
         <div className="flex items-center space-x-2">
           <Calendar size={14} />

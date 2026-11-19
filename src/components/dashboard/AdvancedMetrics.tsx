@@ -1,15 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { BarChart3, TrendingUp, Target, Users, DollarSign, Activity, Zap, Globe, Award, Shield } from 'lucide-react';
-import { projects, tasks, companies, risks } from '../../data/mockData';
 import { useRealTimeData } from '../../hooks/useRealTimeData';
+import { useData } from '../../contexts/DataContext';
+import { formatCurrency, toNumber } from '../../utils/formatters';
 
 interface MetricCard {
   id: string;
   title: string;
   value: string | number;
+  numericValue?: number;
   change: number;
   trend: 'up' | 'down' | 'stable';
-  icon: React.ComponentType<{ size?: number; className?: string }>;
+  icon: React.ComponentType<{ size?: string | number; className?: string }>;
   color: string;
   description: string;
   target?: number;
@@ -18,16 +20,17 @@ interface MetricCard {
 
 export const AdvancedMetrics: React.FC = () => {
   const { metrics, healthStatus } = useRealTimeData();
+  const { projects, companies, risks } = useData();
   const [selectedPeriod, setSelectedPeriod] = useState('current_month');
   const [selectedCategory, setSelectedCategory] = useState('all');
 
   // Calculate advanced business metrics
-  const totalRevenue = companies.reduce((sum, c) => sum + (c.contractData?.value || 0), 0);
+  const totalRevenue = companies.reduce((sum, c) => sum + toNumber(c.contractData?.value), 0);
   const activeProjects = projects.filter(p => p.status === 'in_progress').length;
   const completionRate = projects.length > 0 ? (projects.filter(p => p.status === 'completed').length / projects.length) * 100 : 0;
   const averageProgress = projects.length > 0 ? projects.reduce((sum, p) => sum + p.progress, 0) / projects.length : 0;
-  const totalBudget = projects.reduce((sum, p) => sum + p.budget, 0);
-  const budgetUtilization = totalBudget > 0 ? (projects.reduce((sum, p) => sum + p.spent, 0) / totalBudget) * 100 : 0;
+  const totalBudget = projects.reduce((sum, p) => sum + toNumber(p.budget), 0);
+  const budgetUtilization = totalBudget > 0 ? (projects.reduce((sum, p) => sum + toNumber(p.spent), 0) / totalBudget) * 100 : 0;
   const teamProductivity = 94.2;
   const clientSatisfaction = 4.6;
   const riskScore = risks.filter(r => r.level === 'critical').length;
@@ -36,7 +39,8 @@ export const AdvancedMetrics: React.FC = () => {
     {
       id: 'revenue',
       title: 'Receita Recorrente',
-      value: `R$ ${(totalRevenue / 1000000).toFixed(1)}M`,
+      value: formatCurrency(totalRevenue),
+      numericValue: totalRevenue,
       change: 23.5,
       trend: 'up',
       icon: DollarSign,
@@ -162,7 +166,8 @@ export const AdvancedMetrics: React.FC = () => {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {filteredMetrics.map((metric, index) => {
           const Icon = metric.icon;
-          const performanceVsTarget = metric.target ? (parseFloat(metric.value.toString().replace(/[^\d.-]/g, '')) / metric.target) * 100 : 100;
+          const currentValue = metric.numericValue ?? parseFloat(metric.value.toString().replace(/[^\d.-]/g, ''));
+          const performanceVsTarget = metric.target ? (currentValue / metric.target) * 100 : 100;
           
           return (
             <div key={metric.id} className="group bg-white/90 dark:bg-gray-700/90 backdrop-blur-sm p-6 rounded-2xl border border-gray-200/50 dark:border-gray-600/50 shadow-lg hover:shadow-2xl transition-all duration-500 hover:scale-105 relative overflow-hidden">
@@ -215,9 +220,9 @@ export const AdvancedMetrics: React.FC = () => {
                   <div className="mt-3 text-xs">
                     <span className="text-gray-600 dark:text-gray-300">vs. Benchmark: </span>
                     <span className={`font-bold ${
-                      parseFloat(metric.value.toString().replace(/[^\d.-]/g, '')) > metric.benchmark ? 'text-green-600' : 'text-red-600'
+                      currentValue > metric.benchmark ? 'text-green-600' : 'text-red-600'
                     }`}>
-                      {parseFloat(metric.value.toString().replace(/[^\d.-]/g, '')) > metric.benchmark ? 'Acima' : 'Abaixo'}
+                      {currentValue > metric.benchmark ? 'Acima' : 'Abaixo'}
                     </span>
                   </div>
                 )}

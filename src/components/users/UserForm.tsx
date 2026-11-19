@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { X, User, Mail, Shield, Building2 } from 'lucide-react';
+import { User, Shield, Lock, Eye, EyeOff } from 'lucide-react';
 import { User as UserType } from '../../types';
-import { companies } from '../../data/mockData';
+import { useData } from '../../contexts/DataContext';
+import { DEFAULT_ROLE_PERMISSIONS, USER_ROLE_OPTIONS } from '../../utils/userRoles';
 
 interface UserFormProps {
   user?: UserType;
@@ -10,59 +11,80 @@ interface UserFormProps {
 }
 
 export const UserForm: React.FC<UserFormProps> = ({ user, onSave, onCancel }) => {
+  const isEditing = Boolean(user);
+  const { companies } = useData();
+  const [showPasswordFields, setShowPasswordFields] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [formData, setFormData] = useState({
     name: user?.name || '',
     email: user?.email || '',
     role: user?.role || 'trainee' as UserType['role'],
-    companyId: user?.companyId || '',
+    companyId: user?.companyId || 'saas_company',
     isActive: user?.isActive ?? true,
-    permissions: user?.permissions || []
+    permissions: user?.permissions || [],
+    password: '',
+    confirmPassword: ''
   });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    
+    // Validate password requirements before submitting
+    if (!isEditing) {
+      if (formData.password !== formData.confirmPassword) {
+        return;
+      }
+      
+      // Check password requirements
+      const hasMinLength = formData.password.length >= 8;
+      const hasUpperCase = /[A-Z]/.test(formData.password);
+      const hasLowerCase = /[a-z]/.test(formData.password);
+      const hasNumber = /\d/.test(formData.password);
+      
+      if (!hasMinLength || !hasUpperCase || !hasLowerCase || !hasNumber) {
+        return; // Don't submit if password doesn't meet requirements
+      }
+    }
+
+    if (isEditing) {
+      const { password, confirmPassword, ...editPayload } = formData;
+      
+      // If password fields are filled, include them in the update
+      if (showPasswordFields && password && confirmPassword && password === confirmPassword) {
+        const hasMinLength = password.length >= 8;
+        const hasUpperCase = /[A-Z]/.test(password);
+        const hasLowerCase = /[a-z]/.test(password);
+        const hasNumber = /\d/.test(password);
+        
+        if (hasMinLength && hasUpperCase && hasLowerCase && hasNumber) {
+          (editPayload as any).password = password;
+        } else {
+          return; // Password doesn't meet requirements
+        }
+      }
+      
+      onSave(editPayload);
+      return;
+    }
+
     onSave(formData);
   };
 
-  const handleInputChange = (field: string, value: any) => {
+  const handleInputChange = (field: string, value: string | boolean) => {
     setFormData(prev => ({ ...prev, [field]: value }));
-  };
-
-  const rolePermissions = {
-    admin_saas: ['all'],
-    project_manager: ['projects.read', 'tasks.read', 'reports.read', 'costs.read'],
-    consultant: ['projects.read', 'tasks.write', 'communication.write', 'training.write'],
-    client_director: ['projects.read', 'reports.read', 'costs.read', 'feedback.write'],
-    trainee: ['training.read', 'feedback.write']
   };
 
   const handleRoleChange = (role: UserType['role']) => {
     setFormData(prev => ({
       ...prev,
       role,
-      permissions: rolePermissions[role] || []
+      permissions: DEFAULT_ROLE_PERMISSIONS[role] || []
     }));
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-fadeIn" onClick={onCancel}>
-      <div 
-        className="bg-white/95 dark:bg-gray-800/95 backdrop-blur-xl rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto border border-gray-200/50 dark:border-gray-700/50 animate-scaleIn"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-gray-700">
-          <h2 className="text-xl font-bold text-primary dark:text-white">
-            {user ? 'Editar Usuário' : 'Novo Usuário'}
-          </h2>
-          <button
-            onClick={onCancel}
-            className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
-          >
-            <X size={20} />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="p-6 space-y-6">
+    <form onSubmit={handleSubmit} className="space-y-6">
           {/* Informações Básicas */}
           <div>
             <h3 className="text-lg font-semibold text-primary dark:text-white mb-4 flex items-center">
@@ -97,6 +119,69 @@ export const UserForm: React.FC<UserFormProps> = ({ user, onSave, onCancel }) =>
             </div>
           </div>
 
+          {!isEditing && (
+            <div>
+              <h3 className="text-lg font-semibold text-primary dark:text-white mb-4">
+                Segurança de Acesso
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                    Senha *
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={8}
+                    value={formData.password}
+                    onChange={(e) => handleInputChange('password', e.target.value)}
+                    placeholder="Mínimo 8 caracteres"
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-accent focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                  />
+                  {/* Password requirements hints */}
+                  <div className="mt-2 space-y-1">
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">A senha deve conter:</p>
+                    <div className="flex flex-wrap gap-2">
+                      <span className={`text-xs px-2 py-0.5 rounded ${formData.password.length >= 8 ? 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300' : 'bg-gray-100 text-gray-500 dark:bg-gray-600 dark:text-gray-400'}`}>
+                        ✓ Mínimo 8 caracteres
+                      </span>
+                      <span className={`text-xs px-2 py-0.5 rounded ${/[A-Z]/.test(formData.password) ? 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300' : 'bg-gray-100 text-gray-500 dark:bg-gray-600 dark:text-gray-400'}`}>
+                        ✓ Uma letra maiúscula
+                      </span>
+                      <span className={`text-xs px-2 py-0.5 rounded ${/[a-z]/.test(formData.password) ? 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300' : 'bg-gray-100 text-gray-500 dark:bg-gray-600 dark:text-gray-400'}`}>
+                        ✓ Uma letra minúscula
+                      </span>
+                      <span className={`text-xs px-2 py-0.5 rounded ${/\d/.test(formData.password) ? 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300' : 'bg-gray-100 text-gray-500 dark:bg-gray-600 dark:text-gray-400'}`}>
+                        ✓ Um número
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                    Confirmar Senha *
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={8}
+                    value={formData.confirmPassword}
+                    onChange={(e) => handleInputChange('confirmPassword', e.target.value)}
+                    placeholder="Repita a senha"
+                    className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-accent focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-white ${
+                      formData.confirmPassword && formData.password !== formData.confirmPassword
+                        ? 'border-red-500'
+                        : 'border-gray-300 dark:border-gray-600'
+                    }`}
+                  />
+                  {formData.confirmPassword && formData.password !== formData.confirmPassword && (
+                    <p className="text-red-500 text-xs mt-1">As senhas não coincidem</p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Perfil e Empresa */}
           <div>
             <h3 className="text-lg font-semibold text-primary dark:text-white mb-4 flex items-center">
@@ -114,11 +199,9 @@ export const UserForm: React.FC<UserFormProps> = ({ user, onSave, onCancel }) =>
                   onChange={(e) => handleRoleChange(e.target.value as UserType['role'])}
                   className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-accent focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
                 >
-                  <option value="trainee">Treinando</option>
-                  <option value="consultant">Consultor</option>
-                  <option value="project_manager">Gerente de Projeto</option>
-                  <option value="client_director">Diretor Cliente</option>
-                  <option value="admin_saas">Admin SaaS</option>
+                  {USER_ROLE_OPTIONS.map((role) => (
+                    <option key={role.value} value={role.value}>{role.label}</option>
+                  ))}
                 </select>
               </div>
               <div>
@@ -142,6 +225,108 @@ export const UserForm: React.FC<UserFormProps> = ({ user, onSave, onCancel }) =>
               </div>
             </div>
           </div>
+
+          {/* Alterar Senha - Only in Edit Mode */}
+          {isEditing && (
+            <div>
+              <h3 className="text-lg font-semibold text-primary dark:text-white mb-4 flex items-center">
+                <Lock size={20} className="mr-2" />
+                Segurança de Acesso
+              </h3>
+              
+              {!showPasswordFields ? (
+                <button
+                  type="button"
+                  onClick={() => setShowPasswordFields(true)}
+                  className="px-4 py-2 text-accent hover:text-accent-dark border border-accent rounded-lg transition-colors flex items-center space-x-2"
+                >
+                  <Lock size={16} />
+                  <span>Alterar Senha</span>
+                </button>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                      Nova Senha
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showPassword ? "text" : "password"}
+                        value={formData.password}
+                        onChange={(e) => handleInputChange('password', e.target.value)}
+                        placeholder="Mínimo 8 caracteres"
+                        className="w-full px-3 py-2 pr-10 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-accent focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"
+                      >
+                        {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                      </button>
+                    </div>
+                    {/* Password requirements hints */}
+                    <div className="mt-2 space-y-1">
+                      <div className="flex flex-wrap gap-2">
+                        <span className={`text-xs px-2 py-0.5 rounded ${formData.password.length >= 8 ? 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300' : 'bg-gray-100 text-gray-500 dark:bg-gray-600 dark:text-gray-400'}`}>
+                          ✓ Mínimo 8 caracteres
+                        </span>
+                        <span className={`text-xs px-2 py-0.5 rounded ${/[A-Z]/.test(formData.password) ? 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300' : 'bg-gray-100 text-gray-500 dark:bg-gray-600 dark:text-gray-400'}`}>
+                          ✓ Uma letra maiúscula
+                        </span>
+                        <span className={`text-xs px-2 py-0.5 rounded ${/[a-z]/.test(formData.password) ? 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300' : 'bg-gray-100 text-gray-500 dark:bg-gray-600 dark:text-gray-400'}`}>
+                          ✓ Uma letra minúscula
+                        </span>
+                        <span className={`text-xs px-2 py-0.5 rounded ${/\d/.test(formData.password) ? 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300' : 'bg-gray-100 text-gray-500 dark:bg-gray-600 dark:text-gray-400'}`}>
+                          ✓ Um número
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                      Confirmar Nova Senha
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showConfirmPassword ? "text" : "password"}
+                        value={formData.confirmPassword}
+                        onChange={(e) => handleInputChange('confirmPassword', e.target.value)}
+                        placeholder="Repita a nova senha"
+                        className={`w-full px-3 py-2 pr-10 border rounded-lg focus:ring-2 focus:ring-accent focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-white ${
+                          formData.confirmPassword && formData.password !== formData.confirmPassword
+                            ? 'border-red-500'
+                            : 'border-gray-300 dark:border-gray-600'
+                        }`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"
+                      >
+                        {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                      </button>
+                    </div>
+                    {formData.confirmPassword && formData.password !== formData.confirmPassword && (
+                      <p className="text-red-500 text-xs mt-1">As senhas não coincidem</p>
+                    )}
+                  </div>
+                  <div className="md:col-span-2 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowPasswordFields(false);
+                        setFormData(prev => ({ ...prev, password: '', confirmPassword: '' }));
+                      }}
+                      className="px-4 py-2 text-gray-600 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Status */}
           <div>
@@ -199,13 +384,26 @@ export const UserForm: React.FC<UserFormProps> = ({ user, onSave, onCancel }) =>
             </button>
             <button
               type="submit"
-              className="px-4 py-2 bg-accent text-white hover:bg-accent-dark rounded-lg transition-colors"
+              disabled={
+                (!isEditing && (
+                  formData.password.length < 8 ||
+                  !/[A-Z]/.test(formData.password) ||
+                  !/[a-z]/.test(formData.password) ||
+                  !/\d/.test(formData.password)
+                )) ||
+                (isEditing && showPasswordFields && (
+                  formData.password.length < 8 ||
+                  !/[A-Z]/.test(formData.password) ||
+                  !/[a-z]/.test(formData.password) ||
+                  !/\d/.test(formData.password) ||
+                  formData.password !== formData.confirmPassword
+                ))
+              }
+              className="px-4 py-2 bg-accent text-white hover:bg-accent-dark rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {user ? 'Atualizar' : 'Criar'} Usuário
             </button>
           </div>
-        </form>
-      </div>
-    </div>
+    </form>
   );
 };

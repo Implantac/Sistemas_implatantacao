@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Building2, Mail, Phone, MapPin, Calendar, DollarSign, Search } from 'lucide-react';
+import { Building2, Mail, MapPin, DollarSign, Search } from 'lucide-react';
 import { Company } from '../../types';
 import { CNPJLookup } from './CNPJLookup';
 
@@ -7,11 +7,15 @@ interface CompanyFormProps {
   company?: Company;
   onSave: (company: Partial<Company>) => void;
   onCancel: () => void;
+  saving?: boolean;
 }
 
-export const CompanyForm: React.FC<CompanyFormProps> = ({ company, onSave, onCancel }) => {
+export const CompanyForm: React.FC<CompanyFormProps> = ({ company, onSave, onCancel, saving = false }) => {
+  type CompanyFormState = Omit<Company, 'id' | 'createdAt' | 'updatedAt' | 'contractData'> & {
+    contractData: NonNullable<Company['contractData']>;
+  };
   const [showCNPJLookup, setShowCNPJLookup] = useState(false);
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<CompanyFormState>({
     name: company?.name || '',
     fantasyName: company?.fantasyName || '',
     cnpj: company?.cnpj || '',
@@ -27,7 +31,7 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({ company, onSave, onCan
       startDate: company?.contractData?.startDate || '',
       endDate: company?.contractData?.endDate || '',
       value: company?.contractData?.value || 0,
-      status: (company?.contractData?.status || 'active') as const
+      status: company?.contractData?.status || 'active'
     }
   });
 
@@ -35,6 +39,7 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({ company, onSave, onCan
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     
     // Validação
     const newErrors: Record<string, string> = {};
@@ -66,7 +71,7 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({ company, onSave, onCan
     }
   };
 
-  const handleInputChange = (field: string, value: any) => {
+  const handleInputChange = (field: keyof CompanyFormState, value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }));
     if (errors[field]) {
       setErrors(prev => ({ ...prev, [field]: '' }));
@@ -83,7 +88,10 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({ company, onSave, onCan
     }
   };
 
-  const handleContractChange = (field: string, value: any) => {
+  const handleContractChange = (
+    field: keyof NonNullable<CompanyFormState['contractData']>,
+    value: string | number | NonNullable<CompanyFormState['contractData']>['status']
+  ) => {
     setFormData(prev => ({
       ...prev,
       contractData: { ...prev.contractData, [field]: value }
@@ -93,7 +101,7 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({ company, onSave, onCan
     }
   };
 
-  const handleCNPJLookupResult = (companyData: any) => {
+  const handleCNPJLookupResult = (companyData: CompanyFormState) => {
     setFormData(prev => ({
       ...prev,
       name: companyData.name,
@@ -347,8 +355,11 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({ company, onSave, onCan
                 type="number"
                 min="0"
                 step="0.01"
-                value={formData.contractData.value}
-                onChange={(e) => handleContractChange('value', parseFloat(e.target.value))}
+                value={Number.isFinite(formData.contractData.value) ? formData.contractData.value : 0}
+                onChange={(e) => {
+                  const parsedValue = Number(e.target.value);
+                  handleContractChange('value', Number.isFinite(parsedValue) ? parsedValue : 0);
+                }}
                 className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-accent focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-white ${
                   errors.value ? 'border-red-500' : 'border-gray-300 dark:border-gray-600'
                 }`}
@@ -359,11 +370,11 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({ company, onSave, onCan
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                 Status
               </label>
-              <select
-                value={formData.contractData.status}
-                onChange={(e) => handleContractChange('status', e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-accent focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
-              >
+                <select
+                  value={formData.contractData.status}
+                  onChange={(e) => handleContractChange('status', e.target.value as NonNullable<CompanyFormState['contractData']>['status'])}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-accent focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                >
                 <option value="active">Ativo</option>
                 <option value="inactive">Inativo</option>
                 <option value="suspended">Suspenso</option>
@@ -377,15 +388,17 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({ company, onSave, onCan
           <button
             type="button"
             onClick={onCancel}
+            disabled={saving}
             className="px-6 py-3 text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-xl transition-all duration-300 font-semibold"
           >
             Cancelar
           </button>
           <button
             type="submit"
+            disabled={saving}
             className="px-6 py-3 bg-gradient-to-r from-accent to-accent-dark text-white hover:from-accent-dark hover:to-accent rounded-xl transition-all duration-300 font-semibold shadow-lg hover:shadow-xl transform hover:scale-105"
           >
-            {company ? 'Atualizar' : 'Criar'} Empresa
+            {saving ? 'Salvando...' : `${company ? 'Atualizar' : 'Criar'} Empresa`}
           </button>
         </div>
       </form>

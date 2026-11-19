@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
-import { X, CheckSquare, Calendar, User, Flag, Tag } from 'lucide-react';
-import { Task, User as UserType, Project } from '../../types';
+import { CheckSquare, Calendar, Flag, Tag } from 'lucide-react';
+import { Task } from '../../types';
 import { useData } from '../../contexts/DataContext';
 
 interface TaskFormProps {
   task?: Task;
   onSave: (task: Partial<Task>) => void;
   onCancel: () => void;
+  saving?: boolean;
 }
 
-export const TaskForm: React.FC<TaskFormProps> = ({ task, onSave, onCancel }) => {
+export const TaskForm: React.FC<TaskFormProps> = ({ task, onSave, onCancel, saving = false }) => {
   const { users, projects } = useData();
   
   const [formData, setFormData] = useState({
@@ -18,8 +19,8 @@ export const TaskForm: React.FC<TaskFormProps> = ({ task, onSave, onCancel }) =>
     status: task?.status || 'pending' as Task['status'],
     priority: task?.priority || 'medium' as Task['priority'],
     assigneeId: task?.assignee?.id || '',
-    reporterId: task?.reporter?.id || '1',
-    dueDate: task?.dueDate || '',
+    reporterId: task?.reporter?.id || '',
+    dueDate: (task?.dueDate || '').slice(0,10),
     projectId: task?.projectId || '',
     phaseId: task?.phaseId || '',
     progress: task?.progress || 0,
@@ -32,6 +33,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({ task, onSave, onCancel }) =>
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     
     // Validação
     const newErrors: Record<string, string> = {};
@@ -61,7 +63,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({ task, onSave, onCancel }) =>
     }
   };
 
-  const handleInputChange = (field: string, value: any) => {
+  const handleInputChange = (field: string, value: string | number) => {
     setFormData(prev => ({ ...prev, [field]: value }));
     if (errors[field]) {
       setErrors(prev => ({ ...prev, [field]: '' }));
@@ -69,24 +71,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({ task, onSave, onCancel }) =>
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-fadeIn" onClick={onCancel}>
-      <div 
-        className="bg-white/95 dark:bg-gray-800/95 backdrop-blur-xl rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto border border-gray-200/50 dark:border-gray-700/50 animate-scaleIn"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-gray-700">
-          <h2 className="text-xl font-bold text-primary dark:text-white">
-            {task ? 'Editar Tarefa' : 'Nova Tarefa'}
-          </h2>
-          <button
-            onClick={onCancel}
-            className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
-          >
-            <X size={20} />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="p-6 space-y-6">
+    <form onSubmit={handleSubmit} className="space-y-6">
           {/* Informações Básicas */}
           <div>
             <h3 className="text-lg font-semibold text-primary dark:text-white mb-4 flex items-center">
@@ -312,13 +297,12 @@ export const TaskForm: React.FC<TaskFormProps> = ({ task, onSave, onCancel }) =>
             </button>
             <button
               type="submit"
-              className="px-4 py-2 bg-accent text-white hover:bg-accent-dark rounded-lg transition-colors"
+              disabled={saving}
+              className="disabled:opacity-50 px-4 py-2 bg-accent text-white hover:bg-accent-dark rounded-lg transition-colors"
             >
-              {task ? 'Atualizar' : 'Criar'} Tarefa
+              {saving ? 'Salvando...' : `${task ? 'Atualizar' : 'Criar'} Tarefa`}
             </button>
           </div>
-        </form>
-      </div>
-    </div>
+    </form>
   );
 };

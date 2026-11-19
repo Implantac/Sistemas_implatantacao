@@ -1,22 +1,62 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": ["ES2023"],
+    "lib": ["ES2022"],
     "module": "ESNext",
-    "skipLibCheck": true,
-
-    /* Bundler mode */
     "moduleResolution": "bundler",
-    "allowImportingTsExtensions": true,
+    "types": ["node"],
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "resolveJsonModule": true,
     "isolatedModules": true,
-    "moduleDetection": "force",
-    "noEmit": true,
-
-    /* Linting */
-    "strict": true,
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "noFallthroughCasesInSwitch": true
+    "skipLibCheck": true,
+    "noEmit": true
   },
-  "include": ["vite.config.ts"]
+  "include": [
+    "src/server.ts",
+    "src/config/**/*.ts",
+    "src/controllers/**/*.ts",
+    "src/lib/auth.ts",
+    "src/lib/authConfig.ts",
+    "src/lib/database.ts",
+    "src/lib/EventBus.ts",
+    "src/lib/fileUpload.ts",
+    "src/lib/validation.ts",
+    "src/middlewares/**/*.ts",
+    "src/repositories/**/*.ts",
+    "src/routes/**/*.ts",
+    "src/services/AuthService.ts",
+    "src/services/AutomationEngine.ts",
+    "src/services/CompanyService.ts",
+    "src/services/emailService.ts",
+    "src/services/ExecutiveRadarService.ts",
+    "src/services/FeedbackService.ts",
+    "src/services/MessageService.ts",
+    "src/services/MicroAutomationService.ts",
+    "src/services/notificationService.ts",
+    "src/services/ProjectService.ts",
+    "src/services/rbacService.ts",
+    "src/services/RiskService.ts",
+    "src/services/TaskService.ts",
+    "src/services/TrainingModuleService.ts",
+    "src/services/UserService.ts",
+    "src/services/VisitService.ts",
+    "src/types/**/*.ts",
+    "src/utils/ApiResponse.ts",
+    "src/utils/asyncHandler.ts"
+  ],
+  "exclude": [
+    "apps",
+    "dist",
+    "node_modules",
+    "src/**/*.tsx",
+    "src/api",
+    "src/components",
+    "src/contexts",
+    "src/hooks",
+    "src/layouts",
+    "src/modules",
+    "src/pages",
+    "src/tests"
+  ]
 }

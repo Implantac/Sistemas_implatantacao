@@ -1,14 +1,32 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { supabase } from '../lib/supabase';
-import { User as SupabaseUser } from '@supabase/supabase-js';
+import React, { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { api } from '../services/api';
+import {
+  AUTH_TOKEN_STORAGE_KEY,
+  AUTH_USER_STORAGE_KEY,
+  clearStoredAuthSession,
+  isValidJwtFormat
+} from '../lib/authSession';
+
+type AuthenticatedUser = {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  companyId?: string;
+  organizationId?: string;
+  avatar?: string;
+  isActive?: boolean;
+  lastLogin?: string;
+};
 
 interface AuthContextType {
-  user: SupabaseUser | null;
+  user: AuthenticatedUser | null;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, name: string) => Promise<void>;
   signOut: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
+  applyPasswordReset: (token: string, password: string) => Promise<void>;
   updateProfile: (data: { name?: string; avatar?: string }) => Promise<void>;
 }
 
@@ -27,60 +45,96 @@ interface AuthProviderProps {
 }
 
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
-  const [user, setUser] = useState<SupabaseUser | null>(null);
+  const [user, setUser] = useState<AuthenticatedUser | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setUser(session?.user ?? null);
-      setLoading(false);
-    });
+    const restoreSession = async () => {
+      const legacyToken = localStorage.getItem('authToken') || localStorage.getItem('auth_token');
+      const token = localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) || legacyToken;
+      const savedUser = localStorage.getItem(AUTH_USER_STORAGE_KEY);
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null);
-    });
+      // Alguns ambientes/refresh tokens podem não bater estritamente com o formato JWT.
+      // Evita limpar sessão e chamar /auth/me com token inválido.
+      if (!token) {
+        if (token) {
+          clearStoredAuthSession();
+        }
+        setLoading(false);
+        return;
+      }
 
-    return () => subscription.unsubscribe();
+      try {
+        const me = await api.auth.me(token);
+        setUser(me);
+        if (legacyToken && !localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)) {
+          localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, legacyToken);
+        }
+        if (me.organizationId) {
+          localStorage.setItem('orgId', me.organizationId);
+        }
+        localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(me));
+      } catch {
+        clearStoredAuthSession();
+        setUser(null);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    void restoreSession();
   }, []);
 
   const signIn = async (email: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
-    if (error) throw error;
+    const { user: authenticatedUser, token, organizationId } = await api.auth.login(email.trim().toLowerCase(), password);
+    localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+    localStorage.setItem('authToken', token);
+    localStorage.setItem('orgId', organizationId);
+    localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(authenticatedUser));
+    setUser(authenticatedUser);
   };
 
-  const signUp = async (email: string, password: string, name: string) => {
-    const { error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: {
-          name,
-        },
-      },
-    });
-    if (error) throw error;
+  const signUp = async () => {
+    throw new Error('Cadastro self-service não está disponível neste ambiente.');
   };
 
   const signOut = async () => {
-    const { error } = await supabase.auth.signOut();
-    if (error) throw error;
+    const token = localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) || localStorage.getItem('authToken');
+
+    if (token) {
+      try {
+        await api.auth.logout(token);
+      } catch {
+        // Ignora falhas remotas e limpa a sessão local mesmo assim.
+      }
+    }
+
+    clearStoredAuthSession();
+    setUser(null);
   };
 
   const resetPassword = async (email: string) => {
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/reset-password`,
-    });
-    if (error) throw error;
+    await api.auth.requestPasswordReset(email);
+  };
+
+  const applyPasswordReset = async (token: string, password: string) => {
+    await api.auth.resetPassword(token, password, password);
   };
 
   const updateProfile = async (data: { name?: string; avatar?: string }) => {
-    const { error } = await supabase.auth.updateUser({
-      data,
+    setUser((currentUser) => {
+      if (!currentUser) {
+        return currentUser;
+      }
+
+      const nextUser = {
+        ...currentUser,
+        ...data
+      };
+
+      localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(nextUser));
+      return nextUser;
     });
-    if (error) throw error;
   };
 
   return (
@@ -92,6 +146,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         signUp,
         signOut,
         resetPassword,
+        applyPasswordReset,
         updateProfile,
       }}
     >

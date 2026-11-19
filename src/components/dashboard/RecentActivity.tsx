@@ -11,41 +11,6 @@ interface Activity {
   user: string;
 }
 
-const mockActivities: Activity[] = [
-  {
-    id: '1',
-    type: 'task_completed',
-    title: 'Tarefa concluída',
-    description: 'Configuração módulo RH finalizada',
-    timestamp: '2024-03-10T14:30:00Z',
-    user: 'Ana Costa'
-  },
-  {
-    id: '2',
-    type: 'message_sent',
-    title: 'Nova mensagem',
-    description: 'Atualização sobre migração de dados',
-    timestamp: '2024-03-10T14:25:00Z',
-    user: 'João Santos'
-  },
-  {
-    id: '3',
-    type: 'risk_identified',
-    title: 'Risco identificado',
-    description: 'Possível atraso na migração de dados',
-    timestamp: '2024-03-10T13:45:00Z',
-    user: 'Maria Silva'
-  },
-  {
-    id: '4',
-    type: 'report_generated',
-    title: 'Relatório gerado',
-    description: 'Relatório semanal de progresso',
-    timestamp: '2024-03-10T10:00:00Z',
-    user: 'Sistema'
-  }
-];
-
 const getActivityIcon = (type: Activity['type']) => {
   switch (type) {
     case 'task_completed':
@@ -74,8 +39,7 @@ const getActivityColor = (type: Activity['type']) => {
 
 export const RecentActivity: React.FC = () => {
   const { auditLogs } = useData();
-  
-  // Combine mock activities with real audit logs
+
   const recentAuditActivities = auditLogs.slice(0, 3).map(log => ({
     id: log.id,
     type: log.action.includes('create') ? 'task_completed' as const :
@@ -88,8 +52,7 @@ export const RecentActivity: React.FC = () => {
     timestamp: log.timestamp,
     user: log.userId === '1' ? 'Maria Silva' : 'Sistema'
   }));
-  
-  const allActivities = [...recentAuditActivities, ...mockActivities].slice(0, 6);
+  const allActivities = recentAuditActivities.slice(0, 6);
 
   const formatTimeAgo = (timestamp: string) => {
     const now = new Date();
@@ -106,25 +69,29 @@ export const RecentActivity: React.FC = () => {
       <h3 className="text-lg font-semibold text-primary mb-4">Atividade Recente</h3>
       
       <div className="space-y-4">
-        {allActivities.map((activity) => (
-          <div 
-            key={activity.id} 
-            className={`flex items-start space-x-3 p-3 rounded-lg border ${getActivityColor(activity.type)}`}
-          >
-            <div className="mt-0.5">
-              {getActivityIcon(activity.type)}
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-primary">{activity.title}</p>
-              <p className="text-sm text-gray-600 mt-1">{activity.description}</p>
-              <div className="flex items-center space-x-2 mt-2 text-xs text-gray-500">
-                <span>{activity.user}</span>
-                <span>•</span>
-                <span>{formatTimeAgo(activity.timestamp)}</span>
+        {allActivities.length === 0 ? (
+          <p className="text-sm text-gray-500">Sem atividades recentes.</p>
+        ) : (
+          allActivities.map((activity) => (
+            <div
+              key={activity.id}
+              className={`flex items-start space-x-3 p-3 rounded-lg border ${getActivityColor(activity.type)}`}
+            >
+              <div className="mt-0.5">
+                {getActivityIcon(activity.type)}
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-primary">{activity.title}</p>
+                <p className="text-sm text-gray-600 mt-1">{activity.description}</p>
+                <div className="flex items-center space-x-2 mt-2 text-xs text-gray-500">
+                  <span>{activity.user}</span>
+                  <span>•</span>
+                  <span>{formatTimeAgo(activity.timestamp)}</span>
+                </div>
               </div>
             </div>
-          </div>
-        ))}
+          ))
+        )}
       </div>
 
       <div className="mt-4 pt-4 border-t border-gray-200">

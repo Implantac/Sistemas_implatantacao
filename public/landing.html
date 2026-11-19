@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Use CRM — Plataforma de Inteligencia Comercial</title>
+  <meta name="description" content="Organize sua operação comercial com mais clareza, acompanhe representantes, visualize clientes no mapa e transforme dados em crescimento consistente com o Use CRM." />
+  <link rel="icon" href="/logo.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: ["class", '[data-theme="dark"]'],
+      theme: {
+        extend: {
+          fontFamily: {
+            heading: ["Space Grotesk", "sans-serif"],
+            sans: ["Inter", "sans-serif"],
+          },
+          colors: {
+            brand: {
+              50: "#fff7ed",
+              100: "#ffedd5",
+              200: "#fed7aa",
+              300: "#fdba74",
+              400: "#fb923c",
+              500: "#f97316",
+              600: "#ea580c",
+              700: "#c2410c",
+              800: "#9a3412",
+              900: "#7c2d12",
+            },
+            slatebrand: {
+              900: "#1a2234",
+              800: "#2a3245",
+            },
+          },
+          boxShadow: {
+            soft: "0 20px 60px rgba(15, 23, 42, 0.10)",
+            glow: "0 20px 80px rgba(249, 115, 22, 0.25)",
+          },
+          borderRadius: {
+            "4xl": "2rem",
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      background:
+        radial-gradient(circle at top left, rgba(249, 115, 22, 0.08), transparent 25%),
+        radial-gradient(circle at bottom right, rgba(59, 130, 246, 0.08), transparent 25%),
+        #ffffff;
+    }
+
+    [data-theme="dark"] body {
+      background:
+        radial-gradient(circle at top left, rgba(249, 115, 22, 0.12), transparent 25%),
+        radial-gradient(circle at bottom right, rgba(59, 130, 246, 0.12), transparent 25%),
+        #0f172a;
+    }
+
+    .glass {
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+
+    .hero-bg {
+      background:
+        radial-gradient(circle at 20% 20%, rgba(249, 115, 22, 0.18), transparent 25%),
+        radial-gradient(circle at 80% 30%, rgba(99, 102, 241, 0.15), transparent 25%),
+        radial-gradient(circle at 70% 80%, rgba(59, 130, 246, 0.12), transparent 22%),
+        linear-gradient(135deg, #0f172a 0%, #1a2234 35%, #2a3245 100%);
+    }
+
+    .grid-pattern {
+      background-image:
+        linear-gradient(rgba(255,255,255,0.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.06) 1px, transparent 1px);
+      background-size: 36px 36px;
+      mask-image: linear-gradient(to bottom, rgba(0,0,0,0.9), rgba(0,0,0,0.25));
+    }
+
+    .section-title {
+      letter-spacing: -0.03em;
+    }
+
+    .card-hover {
+      transition: transform 0.35s ease, box-shadow 0.35s ease, border-color 0.35s ease;
+    }
+
+    .card-hover:hover {
+      transform: translateY(-8px);
+    }
+
+    .text-balance {
+      text-wrap: balance;
+    }
+  </style>
+</head>
+<body class="font-sans text-slate-800 antialiased dark:text-slate-100">
+  <!-- NAVBAR -->
+  <header class="fixed inset-x-0 top-0 z-50">
+    <nav class="border-b border-white/10 bg-white/75 glass dark:bg-slate-900/70">
+      <div class="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
+        <a href="#home" class="flex items-center gap-3">
+          <img src="/logo.png" alt="Use CRM" class="h-10 w-10 rounded-2xl object-cover shadow-soft" />
+          <div>
+            <span class="font-heading text-xl font-bold text-slate-900 dark:text-white">Use CRM</span>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Plataforma de Inteligencia Comercial</p>
+          </div>
+        </a>
+
+        <div class="hidden items-center gap-7 md:flex">
+          <a href="#features" class="text-sm font-medium text-slate-600 transition hover:text-slate-950 dark:text-slate-300 dark:hover:text-white">Recursos</a>
+          <a href="#maps" class="text-sm font-medium text-slate-600 transition hover:text-slate-950 dark:text-slate-300 dark:hover:text-white">GeoInteligência</a>
+          <a href="#pricing" class="text-sm font-medium text-slate-600 transition hover:text-slate-950 dark:text-slate-300 dark:hover:text-white">Planos</a>
+          <a href="#faq" class="text-sm font-medium text-slate-600 transition hover:text-slate-950 dark:text-slate-300 dark:hover:text-white">FAQ</a>
+
+          <button
+            id="theme-toggle"
+            type="button"
+            aria-label="Alternar tema"
+            class="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-200 bg-white text-lg shadow-sm transition hover:scale-105 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700"
+          >
+            🌙
+          </button>
+
+          <a
+            href="#cta"
+            class="inline-flex items-center justify-center rounded-2xl bg-gradient-to-r from-brand-500 to-brand-600 px-6 py-3 text-sm font-semibold text-white shadow-glow transition hover:-translate-y-0.5 hover:from-brand-600 hover:to-brand-700"
+          >
+            Solicitar demonstração
+          </a>
+        </div>
+
+        <button
+          id="mobile-menu-button"
+          type="button"
+          aria-label="Abrir menu"
+          class="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-800 shadow-sm md:hidden dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+        >
+          ☰
+        </button>
+      </div>
+
+      <div id="mobile-menu" class="hidden border-t border-slate-200 bg-white md:hidden dark:border-slate-800 dark:bg-slate-900">
+        <div class="mx-auto flex max-w-7xl flex-col gap-4 px-6 py-5">
+          <a href="#features" class="text-sm font-medium text-slate-700 dark:text-slate-200">Recursos</a>
+          <a href="#maps" class="text-sm font-medium text-slate-700 dark:text-slate-200">GeoInteligência</a>
+          <a href="#pricing" class="text-sm font-medium text-slate-700 dark:text-slate-200">Planos</a>
+          <a href="#faq" class="text-sm font-medium text-slate-700 dark:text-slate-200">FAQ</a>
+          <a
+            href="#cta"
+            class="inline-flex items-center justify-center rounded-2xl bg-gradient-to-r from-brand-500 to-brand-600 px-6 py-3 text-sm font-semibold text-white"
+          >
+            Solicitar demonstração
+          </a>
+        </div>
+      </div>
+    </nav>
+  </header>
+
+  <!-- HERO -->
+  <section id="home" class="hero-bg relative overflow-hidden pt-32 text-white">
+    <div class="grid-pattern absolute inset-0 opacity-40"></div>
+
+    <div class="relative mx-auto max-w-7xl px-6 pb-24 pt-12 lg:pb-28">
+      <div class="grid items-center gap-16 lg:grid-cols-2">
+        <div>
+          <div class="mb-6 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2 glass">
+            <span class="inline-block h-2.5 w-2.5 rounded-full bg-emerald-400"></span>
+            <span class="text-sm font-semibold text-white/90">CRM com geointeligência, operação comercial e equipe de campo</span>
+          </div>
+
+          <h1 class="text-balance font-heading text-5xl font-black leading-[0.95] tracking-tight sm:text-6xl lg:text-7xl">
+            Organize sua operação comercial com
+            <span class="bg-gradient-to-r from-brand-300 via-brand-400 to-brand-500 bg-clip-text text-transparent">
+              mais clareza e previsibilidade
+            </span>
+          </h1>
+
+          <p class="mt-7 max-w-2xl text-lg leading-8 text-slate-200 sm:text-xl">
+            Reúna leads, pipeline e equipe de campo em uma única plataforma. Acompanhe territórios, planeje visitas
+            e conduza a operação comercial com visão mais clara do que realmente importa.
+          </p>
+
+          <div class="mt-10 flex flex-col gap-4 sm:flex-row">
+            <a
+              href="#cta"
+              class="inline-flex items-center justify-center rounded-3xl bg-gradient-to-r from-brand-500 to-brand-600 px-8 py-4 text-base font-bold text-white shadow-glow transition hover:-translate-y-1 hover:from-brand-600 hover:to-brand-700"
+            >
+              Agendar demonstração
+            </a>
+
+            <a
+              href="#features"
+              class="inline-flex items-center justify-center rounded-3xl border border-white/15 bg-white/10 px-8 py-4 text-base font-semibold text-white glass transition hover:bg-white/15"
+            >
+              Ver recursos
+            </a>
+          </div>
+
+          <div class="mt-10 grid gap-4 sm:grid-cols-3">
+            <div class="rounded-3xl border border-white/10 bg-white/10 p-4 glass">
+              <div class="text-2xl font-black">Pipeline</div>
+              <p class="mt-1 text-sm text-slate-200">Controle total do funil comercial</p>
+            </div>
+            <div class="rounded-3xl border border-white/10 bg-white/10 p-4 glass">
+              <div class="text-2xl font-black">Mapas</div>
+              <p class="mt-1 text-sm text-slate-200">Heatmap de clientes e representantes</p>
+            </div>
+            <div class="rounded-3xl border border-white/10 bg-white/10 p-4 glass">
+              <div class="text-2xl font-black">IA</div>
+              <p class="mt-1 text-sm text-slate-200">Prioridade comercial e previsões</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="relative">
+          <div class="absolute -left-8 -top-8 h-32 w-32 rounded-full bg-brand-500/25 blur-3xl"></div>
+          <div class="absolute -bottom-10 right-0 h-40 w-40 rounded-full bg-blue-500/20 blur-3xl"></div>
+
+          <div class="relative overflow-hidden rounded-4xl border border-white/10 bg-white/10 p-4 shadow-glow glass">
+            <div class="rounded-[1.5rem] bg-slate-950/80 p-4">
+              <div class="mb-4 flex items-center justify-between border-b border-white/10 pb-4">
+                <div>
+                  <p class="text-sm text-slate-400">Dashboard comercial</p>
+                  <h2 class="font-heading text-xl font-bold text-white">Visão executiva</h2>
+                </div>
+                <div class="rounded-2xl bg-brand-500/20 px-3 py-2 text-sm font-semibold text-brand-300">
+                  Online agora
+                </div>
+              </div>
+
+              <div class="grid gap-4 md:grid-cols-2">
+                <div class="rounded-3xl border border-white/10 bg-white/5 p-5">
+                  <p class="text-sm text-slate-400">Receita prevista</p>
+                  <h3 class="mt-2 text-3xl font-black text-white">R$ 182.400</h3>
+                  <p class="mt-2 text-sm text-emerald-400">+18% vs. mês anterior</p>
+                </div>
+
+                <div class="rounded-3xl border border-white/10 bg-white/5 p-5">
+                  <p class="text-sm text-slate-400">Oportunidades em aberto</p>
+                  <h3 class="mt-2 text-3xl font-black text-white">126</h3>
+                  <p class="mt-2 text-sm text-sky-400">Priorizadas por IA</p>
+                </div>
+
+                <div class="rounded-3xl border border-white/10 bg-white/5 p-5 md:col-span-2">
+                  <div class="mb-4 flex items-center justify-between">
+                    <div>
+                      <p class="text-sm text-slate-400">Mapa de calor comercial</p>
+                      <h3 class="text-lg font-bold text-white">Clientes x Representantes</h3>
+                    </div>
+                    <span class="rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-300">
+                      Cobertura ativa
+                    </span>
+                  </div>
+
+                  <div class="grid grid-cols-6 gap-2">
+                    <div class="h-10 rounded-xl bg-brand-900/40"></div>
+                    <div class="h-10 rounded-xl bg-brand-800/50"></div>
+                    <div class="h-10 rounded-xl bg-brand-700/60"></div>
+                    <div class="h-10 rounded-xl bg-brand-600/70"></div>
+                    <div class="h-10 rounded-xl bg-brand-500/80"></div>
+                    <div class="h-10 rounded-xl bg-brand-400/90"></div>
+
+                    <div class="h-10 rounded-xl bg-blue-900/30"></div>
+                    <div class="h-10 rounded-xl bg-blue-800/35"></div>
+                    <div class="h-10 rounded-xl bg-blue-700/40"></div>
+                    <div class="h-10 rounded-xl bg-blue-600/50"></div>
+                    <div class="h-10 rounded-xl bg-blue-500/60"></div>
+                    <div class="h-10 rounded-xl bg-blue-400/70"></div>
+                  </div>
+
+                  <div class="mt-4 flex flex-wrap gap-3 text-xs text-slate-400">
+                    <span class="rounded-full border border-white/10 px-3 py-1">Rota otimizada</span>
+                    <span class="rounded-full border border-white/10 px-3 py-1">Geoinsights</span>
+                    <span class="rounded-full border border-white/10 px-3 py-1">Visitas por território</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-4 flex flex-wrap items-center gap-3 text-sm text-slate-300">
+            <span class="rounded-full border border-white/10 bg-white/5 px-4 py-2">Integração ERP Ready</span>
+            <span class="rounded-full border border-white/10 bg-white/5 px-4 py-2">Multiempresa</span>
+            <span class="rounded-full border border-white/10 bg-white/5 px-4 py-2">Auditoria completa</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LOGOS / TRUST -->
+  <section class="border-y border-slate-200 bg-white py-10 dark:border-slate-800 dark:bg-slate-950">
+    <div class="mx-auto max-w-7xl px-6">
+      <p class="text-center text-sm font-medium uppercase tracking-[0.22em] text-slate-500 dark:text-slate-400">
+        Ideal para times comerciais, distribuidores, indústrias e operação externa
+      </p>
+      <div class="mt-6 grid grid-cols-2 gap-4 opacity-80 sm:grid-cols-4 lg:grid-cols-6">
+        <div class="rounded-2xl border border-slate-200 px-4 py-4 text-center text-sm font-semibold text-slate-600 dark:border-slate-800 dark:text-slate-300">Vendas B2B</div>
+        <div class="rounded-2xl border border-slate-200 px-4 py-4 text-center text-sm font-semibold text-slate-600 dark:border-slate-800 dark:text-slate-300">Distribuição</div>
+        <div class="rounded-2xl border border-slate-200 px-4 py-4 text-center text-sm font-semibold text-slate-600 dark:border-slate-800 dark:text-slate-300">Representantes</div>
+        <div class="rounded-2xl border border-slate-200 px-4 py-4 text-center text-sm font-semibold text-slate-600 dark:border-slate-800 dark:text-slate-300">Indústria</div>
+        <div class="rounded-2xl border border-slate-200 px-4 py-4 text-center text-sm font-semibold text-slate-600 dark:border-slate-800 dark:text-slate-300">Atacado</div>
+        <div class="rounded-2xl border border-slate-200 px-4 py-4 text-center text-sm font-semibold text-slate-600 dark:border-slate-800 dark:text-slate-300">Operação externa</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FEATURES -->
+  <section id="features" class="bg-slate-50 py-24 dark:bg-slate-950">
+    <div class="mx-auto max-w-7xl px-6">
+      <div class="mx-auto mb-16 max-w-3xl text-center">
+        <span class="inline-flex rounded-full border border-brand-200 bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-700 dark:border-brand-900/50 dark:bg-brand-950/40 dark:text-brand-300">
+          Recursos pensados para operação real
+        </span>
+        <h2 class="section-title mt-6 font-heading text-4xl font-black text-slate-900 dark:text-white sm:text-5xl">
+          Tudo o que sua equipe precisa para vender com mais previsibilidade
+        </h2>
+        <p class="mt-5 text-lg leading-8 text-slate-600 dark:text-slate-300">
+          O Use CRM integra pipeline, geointeligência e acompanhamento da execução para apoiar vendedores,
+          gestores e operação em uma rotina mais coordenada.
+        </p>
+      </div>
+
+      <div class="grid gap-8 md:grid-cols-2 xl:grid-cols-3">
+        <article class="card-hover rounded-4xl border border-slate-200 bg-white p-8 shadow-soft dark:border-slate-800 dark:bg-slate-900">
+          <div class="mb-6 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-100 text-brand-700 dark:bg-brand-950/40 dark:text-brand-300">📈</div>
+          <h3 class="text-2xl font-bold text-slate-900 dark:text-white">Pipeline inteligente</h3>
+          <p class="mt-4 text-slate-600 dark:text-slate-300">
+            Acompanhe oportunidades com contexto em cada etapa, identifique gargalos com rapidez e conduza o funil com mais segurança.
+          </p>
+          <ul class="mt-6 space-y-3 text-sm text-slate-600 dark:text-slate-300">
+            <li>• Kanban e visualização em lista</li>
+            <li>• Etapas customizáveis</li>
+            <li>• Histórico completo por oportunidade</li>
+          </ul>
+        </article>
+
+        <!-- Similar pattern for other features -->
+        <article class="card-hover rounded-4xl border border-slate-200 bg-white p-8 shadow-soft dark:border-slate-800 dark:bg-slate-900">
+          <div class="mb-6 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">🧠</div>
+          <h3 class="text-2xl font-bold text-slate-900 dark:text-white">IA aplicada à rotina comercial</h3>
+          <p class="mt-4 text-slate-600 dark:text-slate-300">
+            Priorize contatos, identifique oportunidades mais promissoras e direcione energia comercial para o que tem mais potencial.
+          </p>
+          <ul class="mt-6 space-y-3 text-sm text-slate-600 dark:text-slate-300">
+            <li>• Score de prioridade</li>
+            <li>• Insights para follow-up</li>
+            <li>• Previsão de receita e tendência</li>
+          </ul>
+        </article>
+
+        <article class="card-hover rounded-4xl border border-slate-200 bg-white p-8 shadow-soft dark:border-slate-800 dark:bg-slate-900">
+          <div class="mb-6 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">🗺️</div>
+          <h3 class="text-2xl font-bold text-slate-900 dark:text-white">GeoInteligência comercial</h3>
+          <p class="mt-4 text-slate-600 dark:text-slate-300">
+            Visualize carteira e equipe no mapa, entenda a cobertura territorial e planeje a operação externa com mais precisão.
+          </p>
+          <ul class="mt-6 space-y-3 text-sm text-slate-600 dark:text-slate-300">
+            <li>• Heatmap clientes x representantes</li>
+            <li>• Carteira por território</li>
+            <li>• Áreas com baixa cobertura</li>
+          </ul>
+        </article>
+
+        <!-- Additional features would continue here... -->
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA Final -->
+  <section id="cta" class="bg-gradient-to-br from-slate-900 to-slate-950 py-24 text-white">
+    <div class="mx-auto max-w-4xl px-6 text-center">
+      <h2 class="font-heading text-4xl font-black sm:text-5xl lg:text-6xl">
+        Leve mais clareza para sua operação comercial
+      </h2>
+      <p class="mx-auto mt-6 max-w-2xl text-xl text-slate-300">
+        Solicite uma demonstração personalizada e veja como o Use CRM integra relacionamento, território e performance em uma operação comercial mais consistente.
+      </p>
+      <div class="mt-12 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-center">
+        <a href="mailto:demo@usecrm.com.br" class="inline-flex rounded-3xl bg-gradient-to-r from-brand-500 to-brand-600 px-10 py-5 text-lg font-bold text-white shadow-glow hover:shadow-glow-lg">
+          Agendar demonstração gratuita
+        </a>
+        <a href="#features" class="inline-flex rounded-3xl border border-white/20 bg-white/10 px-10 py-5 text-lg font-semibold text-white glass backdrop-blur-xl hover:bg-white/20">
+          Ver todos os recursos
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    // Theme toggle and smooth scroll (same as before)
+    const html = document.documentElement;
+    const toggle = document.getElementById('theme-toggle');
+    
+    // Initial theme setup
+    const savedTheme = localStorage.getItem('usecrm-theme') || 'light';
+    html.setAttribute('data-theme', savedTheme);
+    
+    toggle?.addEventListener('click', () => {
+      const currentTheme = html.getAttribute('data-theme');
+      const nextTheme = currentTheme === 'dark' ? 'light' : 'dark';
+      html.setAttribute('data-theme', nextTheme);
+      localStorage.setItem('usecrm-theme', nextTheme);
+    });
+    
+    // Smooth scrolling
+    document.querySelectorAll('a[href^=\"#"]').forEach(anchor => {
+      anchor.addEventListener('click', e => {
+        e.preventDefault();
+        const target = document.querySelector(anchor.getAttribute('href'));
+        target?.scrollIntoView({ behavior: 'smooth' });
+      });
+    });
+  </script>
+</body>
+</html>

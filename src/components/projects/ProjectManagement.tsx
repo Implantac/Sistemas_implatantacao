@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
-import { Plus, Folder, Calendar, DollarSign, Users, CreditCard as Edit, Trash2, Eye, Globe, Activity, Target } from 'lucide-react';
-import { Project } from '../../types';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Plus, Folder, Calendar, DollarSign, Users, CreditCard as Edit, Trash2, Eye, Globe, Activity, Target, WandSparkles, Layers3 } from 'lucide-react';
+import { ImplementationTemplate, Project } from '../../types';
 import { ProjectForm } from './ProjectForm';
+import { ProjectMembers } from './ProjectMembers';
 import { useData } from '../../contexts/DataContext';
 import { useToast } from '../../contexts/ToastContext';
 import { ConfirmDialog } from '../common/ConfirmDialog';
@@ -14,10 +15,24 @@ import { PageHeader } from '../layout/PageHeader';
 import { AdvancedFilters } from '../common/AdvancedFilters';
 import { ExportDialog } from '../common/ExportDialog';
 import { BulkActions } from '../common/BulkActions';
+import { formatCurrency, toNumber } from '../../utils/formatters';
+import { useTenantAccess } from '../../hooks/useTenantAccess';
+import type { User } from '../../types';
+import { api } from '../../services/api';
+import { useTenantContext } from '../../hooks/useTenantContext';
+import { ProjectExecutionWorkspaceView } from './ProjectExecutionWorkspace';
+import { DevelopmentWorkspaceContainer } from './DevelopmentWorkspaceContainer';
 
-export const ProjectManagement: React.FC = () => {
-  const { projects, companies, addProject, updateProject, deleteProject } = useData();
+
+interface ProjectManagementProps {
+  userRole?: User['role'];
+}
+
+export const ProjectManagement: React.FC<ProjectManagementProps> = ({ userRole = 'trainee' }) => {
+  const { projects, companies, addProject, updateProject, deleteProject, refreshData } = useData();
   const { showSuccess, showError, showInfo } = useToast();
+  const { organizationId } = useTenantContext();
+  const { role: tenantRole } = useTenantAccess();
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null);
@@ -25,6 +40,26 @@ export const ProjectManagement: React.FC = () => {
   const [selectedProjects, setSelectedProjects] = useState<string[]>([]);
   const [showExportDialog, setShowExportDialog] = useState(false);
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+  const [templates, setTemplates] = useState<ImplementationTemplate[]>([]);
+  const [selectedBootstrapProject, setSelectedBootstrapProject] = useState<Project | null>(null);
+  const [selectedTemplateId, setSelectedTemplateId] = useState('');
+  const [membersProject, setMembersProject] = useState<Project | null>(null);
+  const [selectedViewProject, setSelectedViewProject] = useState<Project | null>(null);
+
+  useEffect(() => {
+    if (!organizationId) return;
+
+    const loadTemplates = async () => {
+      try {
+        const data = await api.platform.getTemplates(organizationId);
+        setTemplates(data);
+      } catch (error) {
+        console.error('Error loading templates for project management:', error);
+      }
+    };
+
+    void loadTemplates();
+  }, [organizationId]);
 
   const getStatusLabel = (status: Project['status']) => {
     switch (status) {
@@ -48,9 +83,14 @@ export const ProjectManagement: React.FC = () => {
     return company ? company.fantasyName : 'Empresa Desconhecida';
   };
 
-  const totalBudget = projects.reduce((sum, project) => sum + project.budget, 0);
+  const totalBudget = projects.reduce((sum, project) => sum + toNumber(project.budget), 0);
   const activeProjects = projects.filter(p => p.status === 'in_progress').length;
   const completedProjects = projects.filter(p => p.status === 'completed').length;
+  const canViewFinancial = userRole === 'admin_saas' || tenantRole === 'admin' || tenantRole === 'gestor';
+  const templateOptions = useMemo(
+    () => templates.map((template) => ({ value: template.id, label: `${template.name} (${template.category})` })),
+    [templates]
+  );
 
   const columns = [
     {
@@ -78,6 +118,21 @@ export const ProjectManagement: React.FC = () => {
       )
     },
     {
+      key: 'systemName',
+      label: 'Sistema',
+      sortable: true,
+      render: (value: unknown, row: Project) => (
+        <div>
+          <div className="text-sm font-medium text-gray-900 dark:text-white">
+            {String(value || row.systemName || 'Nao informado')}
+          </div>
+          <div className="text-xs text-gray-500 dark:text-gray-400">
+            Go Live: {row.forecastDate ? new Date(row.forecastDate).toLocaleDateString('pt-BR') : 'Nao definido'}
+          </div>
+        </div>
+      )
+    },
+    {
       key: 'status',
       label: 'Status',
       sortable: true,
@@ -94,21 +149,21 @@ export const ProjectManagement: React.FC = () => {
         </div>
       )
     },
-    {
+    ...(canViewFinancial ? [{
       key: 'budget',
       label: 'Orçamento',
       sortable: true,
       render: (value: number, row: Project) => (
         <div>
           <div className="text-sm font-medium text-gray-900 dark:text-white">
-            R$ {row.spent.toLocaleString('pt-BR')} / R$ {value.toLocaleString('pt-BR')}
+            {formatCurrency(row.spent)} / {formatCurrency(value)}
           </div>
           <div className="text-xs text-gray-500 dark:text-gray-400">
-            {Math.round((row.spent / value) * 100)}% utilizado
+            {toNumber(value) > 0 ? Math.round((toNumber(row.spent) / toNumber(value)) * 100) : 0}% utilizado
           </div>
         </div>
       )
-    },
+    }] : []),
     {
       key: 'endDate',
       label: 'Prazo',
@@ -127,13 +182,15 @@ export const ProjectManagement: React.FC = () => {
           <button 
             onClick={(e) => {
               e.stopPropagation();
-              showInfo('Projeto', `Visualizando projeto: ${row.name}`);
+              setSelectedViewProject(row);
             }}
             className="text-blue-600 hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-300 p-1 rounded transition-colors"
             title="Visualizar"
           >
             <Eye size={16} />
           </button>
+          {canViewFinancial && <button type="button" onClick={(e) => { e.stopPropagation(); setMembersProject(row); }}
+            className="text-indigo-600 hover:text-indigo-900 p-1 rounded" title="Gerenciar participantes" aria-label={`Gerenciar participantes de ${row.name}`}><Users size={16} /></button>}
           <button 
             onClick={(e) => {
               e.stopPropagation();
@@ -143,6 +200,17 @@ export const ProjectManagement: React.FC = () => {
             title="Editar"
           >
             <Edit size={16} />
+          </button>
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              setSelectedBootstrapProject(row);
+              setSelectedTemplateId(row.templateId || '');
+            }}
+            className="text-amber-600 hover:text-amber-900 dark:text-amber-400 dark:hover:text-amber-300 p-1 rounded transition-colors"
+            title="Aplicar template"
+          >
+            <WandSparkles size={16} />
           </button>
           <button 
             onClick={(e) => {
@@ -160,20 +228,32 @@ export const ProjectManagement: React.FC = () => {
   ];
 
   const handleSaveProject = async (projectData: Partial<Project>) => {
+    let savedProject: Project | null = null;
     try {
       setLoading(true);
-      if (editingProject) {
-        await updateProject(editingProject.id, projectData);
-        showSuccess('Projeto atualizado', 'O projeto foi atualizado com sucesso!');
-      } else {
-        await addProject(projectData as Omit<Project, 'id' | 'createdAt' | 'updatedAt'>);
-        showSuccess('Projeto criado', 'O novo projeto foi criado com sucesso!');
-      }
+      const { templateId, ...projectWithoutTemplate } = projectData;
+      const shouldApply = Boolean(templateId && (!editingProject || templateId !== editingProject.templateId));
+      savedProject = editingProject
+        ? await updateProject(editingProject.id, projectWithoutTemplate)
+        : await addProject(projectWithoutTemplate as Omit<Project, 'id' | 'createdAt' | 'updatedAt'>);
+      // Project persistence is a separate request; close the form immediately to avoid duplicate creation on bootstrap failure.
       setShowAddModal(false);
       setEditingProject(null);
+      if (shouldApply && templateId) {
+        try {
+          const result = await api.platform.bootstrapProjectTemplate(savedProject.id, templateId);
+          await refreshData();
+          showSuccess('Projeto salvo', result.templateApplication.state === 'already_applied' ? 'O template já havia sido aplicado.' : 'Projeto salvo e estrutura gerada pelo template.');
+        } catch (error) {
+          await refreshData().catch(() => undefined);
+          showError('Projeto salvo; template não confirmado', `${error instanceof Error ? error.message : 'Não foi possível aplicar o template.'} Confira o projeto antes de tentar novamente.`);
+        }
+      } else {
+        showSuccess('Projeto salvo', 'O projeto foi salvo com sucesso.');
+      }
     } catch (error) {
       console.error('Error saving project:', error);
-      showError('Erro', 'Ocorreu um erro ao salvar o projeto. Tente novamente.');
+      showError(savedProject ? 'Projeto salvo; atualização incompleta' : 'Erro ao salvar projeto', error instanceof Error ? error.message : 'Não foi possível salvar o projeto.');
     } finally {
       setLoading(false);
     }
@@ -197,6 +277,27 @@ export const ProjectManagement: React.FC = () => {
     setEditingProject(project);
     setShowAddModal(true);
     showInfo('Edição', `Editando projeto: ${project.name}`);
+  };
+
+  const handleBootstrapTemplate = async () => {
+    if (!selectedBootstrapProject || !selectedTemplateId) {
+      showError('Template obrigatório', 'Selecione um template para gerar a estrutura do projeto.');
+      return;
+    }
+
+    try {
+      setLoading(true);
+      const result = await api.platform.bootstrapProjectTemplate(selectedBootstrapProject.id, selectedTemplateId);
+      await refreshData();
+      showSuccess('Template aplicado', result.templateApplication.state === 'already_applied' ? 'Este template já havia sido aplicado; nenhum item duplicado foi criado.' : 'A estrutura operacional do projeto foi gerada com sucesso.');
+      setSelectedBootstrapProject(null);
+      setSelectedTemplateId('');
+    } catch (error) {
+      console.error('Error bootstrapping project:', error);
+      showError('Falha ao aplicar template', error instanceof Error ? error.message : 'Não foi possível gerar a estrutura de implantação.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleExportProjects = () => {
@@ -253,7 +354,7 @@ export const ProjectManagement: React.FC = () => {
     <div className="space-y-8 animate-fadeIn">
       <PageHeader
         title="Gestão de Projetos"
-        description="Gerencie todos os projetos de implantação"
+        description="Gerencie projetos de implantação com metodologia, templates e visão de Go Live"
         breadcrumbs={[
           { label: 'Dashboard', onClick: () => {} },
           { label: 'Projetos' }
@@ -283,18 +384,44 @@ export const ProjectManagement: React.FC = () => {
           icon={Calendar}
           color="green"
         />
-        <StatsCard
-          title="Orçamento Total"
-          value={`R$ ${totalBudget.toLocaleString('pt-BR')}`}
-          icon={DollarSign}
-          color="purple"
-        />
+        {canViewFinancial && (
+          <StatsCard
+            title="Orçamento Total"
+            value={formatCurrency(totalBudget)}
+            icon={DollarSign}
+            color="purple"
+          />
+        )}
         <StatsCard
           title="Concluídos"
           value={completedProjects}
           icon={Users}
           color="orange"
         />
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-3">
+        <div className="rounded-3xl border border-amber-200 bg-amber-50 p-5 dark:border-amber-900/30 dark:bg-amber-900/10">
+          <div className="flex items-center gap-3">
+            <Layers3 className="text-amber-600 dark:text-amber-300" size={20} />
+            <div>
+              <p className="text-sm font-semibold text-amber-700 dark:text-amber-300">Templates SaaS</p>
+              <p className="text-2xl font-bold text-gray-900 dark:text-white">{templates.length}</p>
+            </div>
+          </div>
+        </div>
+        <div className="rounded-3xl border border-blue-200 bg-blue-50 p-5 dark:border-blue-900/30 dark:bg-blue-900/10">
+          <p className="text-sm font-semibold text-blue-700 dark:text-blue-300">Projetos com template</p>
+          <p className="text-2xl font-bold text-gray-900 dark:text-white">
+            {projects.filter((project) => Boolean(project.templateId)).length}
+          </p>
+        </div>
+        <div className="rounded-3xl border border-emerald-200 bg-emerald-50 p-5 dark:border-emerald-900/30 dark:bg-emerald-900/10">
+          <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">Go Live previsto</p>
+          <p className="text-2xl font-bold text-gray-900 dark:text-white">
+            {projects.filter((project) => Boolean(project.forecastDate)).length}
+          </p>
+        </div>
       </div>
 
       {/* Projects DataTable */}
@@ -325,7 +452,7 @@ export const ProjectManagement: React.FC = () => {
             { id: 'delete', label: 'Excluir', icon: Target, variant: 'danger' }
           ]}
           onBulkAction={handleBulkAction}
-          onRowClick={(project) => showInfo('Projeto', `Visualizando detalhes: ${project.name}`)}
+          onRowClick={(project) => setSelectedViewProject(project as Project)}
         />
       </div>
 
@@ -337,6 +464,10 @@ export const ProjectManagement: React.FC = () => {
         data={projects}
         filename="projetos"
       />
+
+      <Modal isOpen={Boolean(membersProject)} onClose={() => setMembersProject(null)} title={`Participantes: ${membersProject?.name || ''}`} size="md">
+        {membersProject && <ProjectMembers projectId={membersProject.id} />}
+      </Modal>
 
       {/* Project Form Modal */}
       <Modal
@@ -351,11 +482,86 @@ export const ProjectManagement: React.FC = () => {
         <ProjectForm
           project={editingProject || undefined}
           onSave={handleSaveProject}
+          saving={loading}
+          canEditFinancial={canViewFinancial}
           onCancel={() => {
             setShowAddModal(false);
             setEditingProject(null);
           }}
         />
+      </Modal>
+
+      <Modal
+        isOpen={!!selectedViewProject}
+        onClose={() => setSelectedViewProject(null)}
+        title={selectedViewProject ? `Workspace do Projeto: ${selectedViewProject.name}` : 'Workspace do Projeto'}
+        size="xl"
+      >
+        {selectedViewProject && (
+          <div className="space-y-6">
+            {/* Workspace operacional (fases/checklist/tarefas/history) */}
+            <ProjectExecutionWorkspaceView projectId={selectedViewProject.id} />
+
+            {/* Módulo 3 (Desenvolvimento): MVP Backlog/Sprints/Dev Fires/Roadmap */}
+            <div className="mt-6">
+              <DevelopmentWorkspaceContainer projectId={selectedViewProject.id} />
+            </div>
+
+          </div>
+        )}
+      </Modal>
+
+
+
+      <Modal
+        isOpen={!!selectedBootstrapProject}
+        onClose={() => {
+          setSelectedBootstrapProject(null);
+          setSelectedTemplateId('');
+        }}
+        title="Aplicar Template de Implantação"
+        size="md"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-gray-600 dark:text-gray-300">
+            Gere fases, tarefas e checklists a partir de um template para <strong>{selectedBootstrapProject?.name}</strong>.
+            A primeira aplicação exige projeto sem estrutura operacional. Treinamentos não são gerados automaticamente; tarefas iniciam sem responsável e com prazo provisório de sete dias.
+          </p>
+          <div>
+            <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">Template</label>
+            <select
+              value={selectedTemplateId}
+              onChange={(e) => setSelectedTemplateId(e.target.value)}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-accent bg-white text-gray-900 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+            >
+              <option value="">Selecione um template</option>
+              {templateOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedBootstrapProject(null);
+                setSelectedTemplateId('');
+              }}
+              className="rounded-xl bg-gray-100 px-4 py-2 font-semibold text-gray-700 dark:bg-gray-700 dark:text-gray-300"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleBootstrapTemplate()}
+              className="rounded-xl bg-gradient-to-r from-accent to-accent-dark px-4 py-2 font-semibold text-white"
+            >
+              Aplicar template
+            </button>
+          </div>
+        </div>
       </Modal>
 
       {/* Delete Confirmation Modal */}

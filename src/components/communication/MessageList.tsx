@@ -1,12 +1,12 @@
 import React from 'react';
 import { Message } from '../../types';
-import { currentUser } from '../../data/mockData';
 
 interface MessageListProps {
   messages: Message[];
+  currentUserId?: string;
 }
 
-export const MessageList: React.FC<MessageListProps> = ({ messages }) => {
+export const MessageList: React.FC<MessageListProps> = ({ messages, currentUserId }) => {
   const formatTime = (timestamp: string) => {
     return new Date(timestamp).toLocaleTimeString('pt-BR', {
       hour: '2-digit',
@@ -31,7 +31,7 @@ export const MessageList: React.FC<MessageListProps> = ({ messages }) => {
         const showDateSeparator = messageDate !== lastDate;
         lastDate = messageDate;
 
-        const isCurrentUser = message.sender.id === currentUser.id;
+        const isCurrentUser = !!currentUserId && message.sender.id === currentUserId;
 
         return (
           <div key={message.id}>

@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { TrendingUp, BarChart3, PieChart, Activity, Target, Zap, Users, DollarSign } from 'lucide-react';
-import { projects, tasks, risks, companies } from '../../data/mockData';
+import { useData } from '../../contexts/DataContext';
+import { formatCurrency, toNumber } from '../../utils/formatters';
 
 export const AdvancedAnalytics: React.FC = () => {
+  const { projects, tasks, risks } = useData();
   const [timeRange, setTimeRange] = useState('30days');
   const [selectedChart, setSelectedChart] = useState('overview');
   const [realTimeMetrics, setRealTimeMetrics] = useState({
@@ -35,9 +37,9 @@ export const AdvancedAnalytics: React.FC = () => {
     const completedTasks = tasks.filter(t => t.status === 'completed').length;
     const overdueTasks = tasks.filter(t => new Date(t.dueDate) < new Date() && t.status !== 'completed').length;
     
-    const totalBudget = projects.reduce((sum, p) => sum + p.budget, 0);
-    const totalSpent = projects.reduce((sum, p) => sum + p.spent, 0);
-    const budgetUtilization = (totalSpent / totalBudget) * 100;
+    const totalBudget = projects.reduce((sum, p) => sum + toNumber(p.budget), 0);
+    const totalSpent = projects.reduce((sum, p) => sum + toNumber(p.spent), 0);
+    const budgetUtilization = totalBudget > 0 ? (totalSpent / totalBudget) * 100 : 0;
     
     const criticalRisks = risks.filter(r => r.level === 'critical').length;
     const highRisks = risks.filter(r => r.level === 'high').length;
@@ -181,7 +183,7 @@ export const AdvancedAnalytics: React.FC = () => {
       <div className="bg-gradient-to-br from-green-50 to-green-100 dark:from-green-900/20 dark:to-green-800/20 p-6 rounded-xl border border-green-200/50 dark:border-green-700/50 text-center">
         <DollarSign size={32} className="text-green-600 mx-auto mb-3" />
         <div className="text-2xl font-bold text-green-900 dark:text-green-100 mb-1">
-          R$ {metrics.financialMetrics.totalBudget.toLocaleString('pt-BR')}
+          {formatCurrency(metrics.financialMetrics.totalBudget)}
         </div>
         <div className="text-sm text-green-700 dark:text-green-300 font-medium">Orçamento Total</div>
       </div>
@@ -189,7 +191,7 @@ export const AdvancedAnalytics: React.FC = () => {
       <div className="bg-gradient-to-br from-orange-50 to-orange-100 dark:from-orange-900/20 dark:to-orange-800/20 p-6 rounded-xl border border-orange-200/50 dark:border-orange-700/50 text-center">
         <Activity size={32} className="text-orange-600 mx-auto mb-3" />
         <div className="text-2xl font-bold text-orange-900 dark:text-orange-100 mb-1">
-          R$ {metrics.financialMetrics.totalSpent.toLocaleString('pt-BR')}
+          {formatCurrency(metrics.financialMetrics.totalSpent)}
         </div>
         <div className="text-sm text-orange-700 dark:text-orange-300 font-medium">Valor Gasto</div>
       </div>
@@ -197,7 +199,7 @@ export const AdvancedAnalytics: React.FC = () => {
       <div className="bg-gradient-to-br from-blue-50 to-blue-100 dark:from-blue-900/20 dark:to-blue-800/20 p-6 rounded-xl border border-blue-200/50 dark:border-blue-700/50 text-center">
         <Target size={32} className="text-blue-600 mx-auto mb-3" />
         <div className="text-2xl font-bold text-blue-900 dark:text-blue-100 mb-1">
-          R$ {metrics.financialMetrics.remaining.toLocaleString('pt-BR')}
+          {formatCurrency(metrics.financialMetrics.remaining)}
         </div>
         <div className="text-sm text-blue-700 dark:text-blue-300 font-medium">Saldo Restante</div>
       </div>

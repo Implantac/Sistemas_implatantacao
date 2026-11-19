@@ -1,377 +1,644 @@
-# Documentação da API
+# API REST
 
-Esta documentação descreve as principais funções da camada de serviço da aplicação.
+Esta documentacao descreve os endpoints REST do backend Express.
 
-## 📋 Índice
+## Autenticacao
 
-- [Autenticação](#autenticação)
-- [Empresas](#empresas)
-- [Usuários](#usuários)
-- [Projetos](#projetos)
-- [Tarefas](#tarefas)
-- [Riscos](#riscos)
-- [Mensagens](#mensagens)
-- [Notificações](#notificações)
-
-## 🔐 Autenticação
-
-### Login
-```typescript
-import { supabase } from './lib/supabase';
-
-const { data, error } = await supabase.auth.signInWithPassword({
-  email: 'usuario@example.com',
-  password: 'senha123'
-});
+```
+POST /api/auth/login
+POST /api/auth/register
+GET  /api/auth/me
+POST /api/auth/logout
 ```
 
-### Registro
-```typescript
-const { data, error } = await supabase.auth.signUp({
-  email: 'usuario@example.com',
-  password: 'senha123',
-  options: {
-    data: {
-      name: 'Nome do Usuário'
-    }
-  }
-});
+### Exemplo de login
+
 ```
-
-### Logout
-```typescript
-const { error } = await supabase.auth.signOut();
-```
-
-### Obter Sessão Atual
-```typescript
-const { data: { session } } = await supabase.auth.getSession();
-```
-
-## 🏢 Empresas
-
-### Listar Todas
-```typescript
-import { api } from './services/api';
-
-const companies = await api.companies.getAll();
-```
-
-### Buscar por ID
-```typescript
-const company = await api.companies.getById('uuid');
-```
-
-### Criar
-```typescript
-const newCompany = await api.companies.create({
-  name: 'Empresa LTDA',
-  fantasyName: 'Empresa',
-  cnpj: '00.000.000/0000-00',
-  email: 'contato@empresa.com',
-  phone: '(11) 9999-9999',
-  address: {
-    street: 'Rua X',
-    city: 'São Paulo',
-    state: 'SP',
-    zipCode: '00000-000'
-  },
-  contractData: {
-    startDate: '2024-01-01',
-    endDate: '2024-12-31',
-    value: 10000,
-    status: 'active'
-  }
-});
-```
-
-### Atualizar
-```typescript
-const updated = await api.companies.update('uuid', {
-  fantasyName: 'Novo Nome'
-});
-```
-
-### Excluir
-```typescript
-await api.companies.delete('uuid');
-```
-
-## 👥 Usuários
-
-### Listar Todos
-```typescript
-const users = await api.users.getAll();
-```
-
-### Buscar por ID
-```typescript
-const user = await api.users.getById('uuid');
-```
-
-### Buscar por Empresa
-```typescript
-const users = await api.users.getByCompany('company-uuid');
-```
-
-### Criar
-```typescript
-const newUser = await api.users.create({
-  name: 'João Silva',
-  email: 'joao@example.com',
-  role: 'consultant',
-  companyId: 'company-uuid',
-  permissions: ['tasks.read', 'tasks.write'],
-  isActive: true
-});
-```
-
-### Atualizar
-```typescript
-const updated = await api.users.update('uuid', {
-  isActive: false
-});
-```
-
-## 📊 Projetos
-
-### Listar Todos
-```typescript
-const projects = await api.projects.getAll();
-```
-
-### Buscar por ID
-```typescript
-const project = await api.projects.getById('uuid');
-```
-
-### Buscar por Empresa
-```typescript
-const projects = await api.projects.getByCompany('company-uuid');
-```
-
-### Criar
-```typescript
-const newProject = await api.projects.create({
-  name: 'Projeto Alpha',
-  description: 'Descrição do projeto',
-  companyId: 'company-uuid',
-  status: 'in_progress',
-  progress: 0,
-  startDate: '2024-01-01',
-  endDate: '2024-12-31',
-  budget: 50000,
-  spent: 0,
-  manager: userObject,
-  team: [user1, user2],
-  phases: []
-});
-```
-
-### Atualizar
-```typescript
-const updated = await api.projects.update('uuid', {
-  progress: 50,
-  spent: 25000
-});
-```
-
-## ✅ Tarefas
-
-### Listar Todas
-```typescript
-const tasks = await api.tasks.getAll();
-```
-
-### Buscar por Projeto
-```typescript
-const tasks = await api.tasks.getByProject('project-uuid');
-```
-
-### Criar
-```typescript
-const newTask = await api.tasks.create({
-  title: 'Implementar feature X',
-  description: 'Descrição detalhada',
-  status: 'todo',
-  priority: 'high',
-  assignee: userObject,
-  reporter: userObject,
-  dueDate: '2024-12-31',
-  projectId: 'project-uuid',
-  phaseId: 'phase-1',
-  progress: 0,
-  tags: ['backend', 'api'],
-  attachments: [],
-  estimatedHours: 8,
-  actualHours: 0
-});
-```
-
-### Atualizar
-```typescript
-const updated = await api.tasks.update('uuid', {
-  status: 'in_progress',
-  progress: 50
-});
-```
-
-## ⚠️ Riscos
-
-### Listar Todos
-```typescript
-const risks = await api.risks.getAll();
-```
-
-### Buscar por Projeto
-```typescript
-const risks = await api.risks.getByProject('project-uuid');
-```
-
-### Criar
-```typescript
-const newRisk = await api.risks.create({
-  title: 'Risco de atraso',
-  description: 'Possível atraso na entrega',
-  level: 'high',
-  status: 'identified',
-  probability: 70,
-  impact: 80,
-  riskScore: 56,
-  mitigation: 'Aumentar equipe',
-  actionPlan: [
-    { action: 'Contratar mais desenvolvedores', responsible: 'Manager', deadline: '2024-06-01' }
-  ],
-  owner: userObject,
-  projectId: 'project-uuid',
-  companyId: 'company-uuid'
-});
-```
-
-## 💬 Mensagens
-
-### Listar Todas
-```typescript
-const messages = await api.messages.getAll();
-```
-
-### Buscar por Empresa
-```typescript
-const messages = await api.messages.getByCompany('company-uuid');
-```
-
-### Criar
-```typescript
-const newMessage = await api.messages.create({
-  content: 'Conteúdo da mensagem',
-  sender: userObject,
-  recipients: [user1, user2],
-  type: 'message',
-  projectId: 'project-uuid',
-  companyId: 'company-uuid',
-  attachments: [],
-  mentions: [],
-  isRead: false
-});
-```
-
-## 🔔 Notificações
-
-### Listar Todas
-```typescript
-const notifications = await api.notifications.getAll();
-```
-
-### Buscar por Usuário
-```typescript
-const notifications = await api.notifications.getByUser('user-uuid');
-```
-
-### Marcar como Lida
-```typescript
-await api.notifications.markAsRead('notification-uuid');
-```
-
-## 🔄 Realtime
-
-### Subscrever a Mudanças
-```typescript
-const channel = supabase
-  .channel('companies_changes')
-  .on('postgres_changes', {
-    event: '*',
-    schema: 'public',
-    table: 'companies'
-  }, (payload) => {
-    console.log('Change received!', payload);
-  })
-  .subscribe();
-
-// Cancelar subscrição
-supabase.removeChannel(channel);
-```
-
-## 🛡️ Tratamento de Erros
-
-Todas as funções da API podem lançar erros. Use try-catch:
-
-```typescript
-try {
-  const company = await api.companies.getById('uuid');
-} catch (error) {
-  console.error('Erro ao buscar empresa:', error);
-  // Tratar erro apropriadamente
+POST /api/auth/login
+{
+  "email": "user@example.com",
+  "password": "Password1"
 }
 ```
 
-## 📦 Cache
+### Exemplo de retorno
 
-Use o sistema de cache para otimizar queries:
-
-```typescript
-import { withCache, cacheKeys } from './utils/cache';
-
-const companies = await withCache(
-  cacheKeys.companies(),
-  () => api.companies.getAll(),
-  5 * 60 * 1000 // 5 minutos
-);
+```
+{
+  "user": {
+    "id": "uuid",
+    "name": "Nome",
+    "email": "user@example.com",
+    "role": "consultant",
+    "companyId": "uuid"
+  },
+  "token": "jwt"
+}
 ```
 
-## 🎯 Helpers Úteis
+## Empresas
 
-### Retry Automático
-```typescript
-import { withRetry } from './utils/supabaseHelpers';
-
-const data = await withRetry(
-  () => api.companies.getAll(),
-  3, // max retries
-  1000 // delay em ms
-);
+```
+GET    /api/companies
+GET    /api/companies/:id
+POST   /api/companies
+PUT    /api/companies/:id
+DELETE /api/companies/:id
 ```
 
-### Batch Insert
-```typescript
-import { batchInsert } from './utils/supabaseHelpers';
+### Exemplo de criacao
 
-await batchInsert('companies', companiesArray, 100);
+```
+POST /api/companies
+{
+  "name": "Empresa LTDA",
+  "fantasyName": "Empresa",
+  "cnpj": "00.000.000/0000-00",
+  "email": "contato@empresa.com",
+  "phone": "(11) 9999-9999",
+  "address": { "street": "Rua X", "city": "Sao Paulo", "state": "SP", "zipCode": "00000-000" },
+  "contractData": { "startDate": "2024-01-01", "endDate": "2024-12-31", "value": 10000, "status": "active" }
+}
 ```
 
-### Safe Query
-```typescript
-import { safeQuery } from './utils/supabaseHelpers';
+### Exemplo de retorno
 
-const data = await safeQuery(
-  () => supabase.from('companies').select('*')
-);
-// Retorna null se houver erro, sem lançar exceção
+```
+{
+  "id": "uuid",
+  "name": "Empresa LTDA",
+  "fantasyName": "Empresa",
+  "cnpj": "00.000.000/0000-00",
+  "email": "contato@empresa.com",
+  "phone": "(11) 9999-9999",
+  "address": { "street": "Rua X", "city": "Sao Paulo", "state": "SP", "zipCode": "00000-000" },
+  "contractData": { "startDate": "2024-01-01", "endDate": "2024-12-31", "value": 10000, "status": "active" },
+  "createdAt": "2024-01-01T00:00:00Z",
+  "updatedAt": "2024-01-01T00:00:00Z"
+}
 ```
 
-## 📝 Notas
+## Usuarios
 
-- Todas as operações requerem autenticação via Supabase Auth
-- Row Level Security (RLS) está ativo em todas as tabelas
-- As queries respeitam as permissões do usuário logado
-- Use o cache para operações de leitura frequentes
-- Implemente retry para operações críticas
+```
+GET    /api/users
+GET    /api/users/:id
+GET    /api/users/company/:companyId
+POST   /api/users
+POST   /api/users/validate/email
+PUT    /api/users/:id
+DELETE /api/users/:id
+```
+
+### Exemplo de criacao
+
+```
+POST /api/users
+{
+  "name": "Joao Silva",
+  "email": "joao@example.com",
+  "role": "consultant",
+  "companyId": "uuid",
+  "permissions": ["tasks.read"],
+  "password": "Password1",
+  "confirmPassword": "Password1"
+}
+```
+
+### Exemplo de retorno
+
+```
+{
+  "id": "uuid",
+  "name": "Joao Silva",
+  "email": "joao@example.com",
+  "role": "consultant",
+  "companyId": "uuid",
+  "permissions": ["tasks.read"],
+  "isActive": true,
+  "createdAt": "2024-01-01T00:00:00Z",
+  "updatedAt": "2024-01-01T00:00:00Z"
+}
+```
+
+## Projetos
+
+```
+GET    /api/projects
+GET    /api/projects/:id
+GET    /api/projects/company/:companyId
+POST   /api/projects
+PUT    /api/projects/:id
+DELETE /api/projects/:id
+```
+
+### Exemplo de criacao
+
+```
+POST /api/projects
+{
+  "name": "Projeto Alpha",
+  "description": "Descricao",
+  "companyId": "uuid",
+  "status": "planning",
+  "progress": 0,
+  "startDate": "2024-01-01",
+  "endDate": "2024-12-31",
+  "budget": 50000,
+  "spent": 0,
+  "manager": { "id": "uuid" },
+  "team": [{ "id": "uuid" }]
+}
+```
+
+### Exemplo de retorno
+
+```
+{
+  "id": "uuid",
+  "name": "Projeto Alpha",
+  "description": "Descricao",
+  "companyId": "uuid",
+  "status": "planning",
+  "progress": 0,
+  "startDate": "2024-01-01",
+  "endDate": "2024-12-31",
+  "budget": 50000,
+  "spent": 0,
+  "manager": { "id": "uuid" },
+  "team": [{ "id": "uuid" }],
+  "createdAt": "2024-01-01T00:00:00Z",
+  "updatedAt": "2024-01-01T00:00:00Z"
+}
+```
+
+## Tarefas
+
+```
+GET    /api/tasks
+GET    /api/tasks/:id
+GET    /api/tasks?projectId=...
+POST   /api/tasks
+PUT    /api/tasks/:id
+DELETE /api/tasks/:id
+```
+
+### Exemplo de criacao
+
+```
+POST /api/tasks
+{
+  "title": "Implementar feature X",
+  "description": "Detalhes",
+  "status": "pending",
+  "priority": "high",
+  "assigneeId": "uuid",
+  "reporterId": "uuid",
+  "dueDate": "2024-12-31",
+  "projectId": "uuid",
+  "progress": 0,
+  "tags": ["backend"]
+}
+```
+
+### Exemplo de retorno
+
+```
+{
+  "id": "uuid",
+  "title": "Implementar feature X",
+  "description": "Detalhes",
+  "status": "pending",
+  "priority": "high",
+  "assigneeId": "uuid",
+  "reporterId": "uuid",
+  "dueDate": "2024-12-31",
+  "projectId": "uuid",
+  "progress": 0,
+  "tags": ["backend"],
+  "createdAt": "2024-01-01T00:00:00Z",
+  "updatedAt": "2024-01-01T00:00:00Z"
+}
+```
+
+### Comentarios de tarefas
+
+```
+GET    /api/tasks/:id/comments
+POST   /api/tasks/:id/comments
+PUT    /api/tasks/:id/comments/:commentId
+DELETE /api/tasks/:id/comments/:commentId
+```
+
+## Riscos
+
+```
+GET    /api/risks
+GET    /api/risks/:id
+GET    /api/risks?projectId=...
+GET    /api/risks?companyId=...
+POST   /api/risks
+PUT    /api/risks/:id
+DELETE /api/risks/:id
+```
+
+### Exemplo de criacao
+
+```
+POST /api/risks
+{
+  "title": "Risco de atraso",
+  "description": "Possivel atraso",
+  "level": "high",
+  "status": "identified",
+  "probability": 70,
+  "impact": 80,
+  "riskScore": 56,
+  "mitigation": "Aumentar equipe",
+  "projectId": "uuid",
+  "companyId": "uuid"
+}
+```
+
+### Exemplo de retorno
+
+```
+{
+  "id": "uuid",
+  "title": "Risco de atraso",
+  "description": "Possivel atraso",
+  "level": "high",
+  "status": "identified",
+  "probability": 70,
+  "impact": 80,
+  "riskScore": 56,
+  "mitigation": "Aumentar equipe",
+  "projectId": "uuid",
+  "companyId": "uuid",
+  "createdAt": "2024-01-01T00:00:00Z",
+  "updatedAt": "2024-01-01T00:00:00Z"
+}
+```
+
+## Mensagens
+
+```
+GET    /api/messages
+GET    /api/messages/:id
+GET    /api/messages?companyId=...
+GET    /api/messages?projectId=...
+POST   /api/messages
+PUT    /api/messages/:id
+DELETE /api/messages/:id
+```
+
+### Exemplo de criacao
+
+```
+POST /api/messages
+{
+  "content": "Conteudo da mensagem",
+  "senderId": "uuid",
+  "type": "text",
+  "projectId": "uuid",
+  "companyId": "uuid",
+  "recipients": ["uuid"]
+}
+```
+
+### Exemplo de retorno
+
+```
+{
+  "id": "uuid",
+  "content": "Conteudo da mensagem",
+  "sender": { "id": "uuid" },
+  "type": "text",
+  "projectId": "uuid",
+  "companyId": "uuid",
+  "recipients": ["uuid"],
+  "timestamp": "2024-01-01T00:00:00Z"
+}
+```
+
+## Modulos de treinamento
+
+```
+GET    /api/training-modules
+GET    /api/training-modules/:id
+GET    /api/training-modules?companyId=...
+GET    /api/training-modules?projectId=...
+POST   /api/training-modules
+PUT    /api/training-modules/:id
+DELETE /api/training-modules/:id
+```
+
+### Exemplo de criacao
+
+```
+POST /api/training-modules
+{
+  "title": "Modulo 1",
+  "description": "Descricao",
+  "type": "video",
+  "content": "url-ou-texto",
+  "duration": 60,
+  "companyId": "uuid",
+  "projectId": "uuid",
+  "isRequired": true,
+  "order": 1
+}
+```
+
+### Exemplo de retorno
+
+```
+{
+  "id": "uuid",
+  "title": "Modulo 1",
+  "description": "Descricao",
+  "type": "video",
+  "content": "url-ou-texto",
+  "duration": 60,
+  "companyId": "uuid",
+  "projectId": "uuid",
+  "isRequired": true,
+  "order": 1,
+  "createdAt": "2024-01-01T00:00:00Z",
+  "updatedAt": "2024-01-01T00:00:00Z"
+}
+```
+
+## Progresso de treinamento
+
+```
+GET    /api/training-progress
+GET    /api/training-progress/:id
+GET    /api/training-progress?userId=...
+GET    /api/training-progress?moduleId=...
+POST   /api/training-progress
+PUT    /api/training-progress/:id
+DELETE /api/training-progress/:id
+```
+
+### Exemplo de criacao
+
+```
+POST /api/training-progress
+{
+  "userId": "uuid",
+  "moduleId": "uuid",
+  "companyId": "uuid",
+  "status": "in_progress",
+  "progress": 40
+}
+```
+
+### Exemplo de retorno
+
+```
+{
+  "id": "uuid",
+  "userId": "uuid",
+  "moduleId": "uuid",
+  "companyId": "uuid",
+  "status": "in_progress",
+  "progress": 40,
+  "createdAt": "2024-01-01T00:00:00Z",
+  "updatedAt": "2024-01-01T00:00:00Z"
+}
+```
+
+## Feedbacks
+
+```
+GET    /api/feedback
+GET    /api/feedback/:id
+POST   /api/feedback
+PUT    /api/feedback/:id
+DELETE /api/feedback/:id
+```
+
+### Exemplo de criacao
+
+```
+POST /api/feedback
+{
+  "userId": "uuid",
+  "companyId": "uuid",
+  "projectId": "uuid",
+  "type": "bug_report",
+  "rating": 4,
+  "title": "Falha",
+  "description": "Detalhes",
+  "category": "Backend",
+  "status": "open"
+}
+```
+
+### Exemplo de retorno
+
+```
+{
+  "id": "uuid",
+  "userId": "uuid",
+  "companyId": "uuid",
+  "projectId": "uuid",
+  "type": "bug_report",
+  "rating": 4,
+  "title": "Falha",
+  "description": "Detalhes",
+  "category": "Backend",
+  "status": "open",
+  "createdAt": "2024-01-01T00:00:00Z",
+  "updatedAt": "2024-01-01T00:00:00Z"
+}
+```
+
+## Notificacoes
+
+```
+GET    /api/notifications
+GET    /api/notifications/:id
+GET    /api/notifications/user/:userId
+POST   /api/notifications
+PATCH  /api/notifications/:id/read
+DELETE /api/notifications/:id
+```
+
+### Exemplo de criacao
+
+```
+POST /api/notifications
+{
+  "userId": "uuid",
+  "companyId": "uuid",
+  "type": "message_received",
+  "title": "Nova mensagem",
+  "message": "Voce recebeu uma mensagem",
+  "isRead": false
+}
+```
+
+### Exemplo de retorno
+
+```
+{
+  "id": "uuid",
+  "userId": "uuid",
+  "companyId": "uuid",
+  "type": "message_received",
+  "title": "Nova mensagem",
+  "message": "Voce recebeu uma mensagem",
+  "isRead": false,
+  "createdAt": "2024-01-01T00:00:00Z"
+}
+```
+
+## Integracoes
+
+```
+GET    /api/integrations
+GET    /api/integrations/:id
+GET    /api/integrations?companyId=...
+POST   /api/integrations
+PUT    /api/integrations/:id
+DELETE /api/integrations/:id
+```
+
+### Exemplo de criacao
+
+```
+POST /api/integrations
+{
+  "name": "Slack",
+  "type": "slack",
+  "companyId": "uuid",
+  "config": { "webhookUrl": "https://hooks.slack.com/..." },
+  "isActive": true
+}
+```
+
+### Exemplo de retorno
+
+```
+{
+  "id": "uuid",
+  "name": "Slack",
+  "type": "slack",
+  "companyId": "uuid",
+  "config": { "webhookUrl": "https://hooks.slack.com/..." },
+  "isActive": true,
+  "createdAt": "2024-01-01T00:00:00Z"
+}
+```
+
+## Visitas
+
+```
+GET    /api/visits
+GET    /api/visits/:id
+POST   /api/visits
+PATCH  /api/visits/:id
+DELETE /api/visits/:id
+```
+
+### Exemplo de criacao
+
+```
+POST /api/visits
+{
+  "title": "Visita 1",
+  "description": "Descricao",
+  "companyId": "uuid",
+  "projectId": "uuid",
+  "clientName": "Cliente",
+  "clientContact": "11 99999-9999",
+  "address": "Rua X, 100",
+  "scheduledDate": "2024-01-15T10:00:00Z",
+  "duration": 60,
+  "priority": "medium",
+  "assignedTo": { "id": "uuid" }
+}
+```
+
+### Exemplo de retorno
+
+```
+{
+  "id": "uuid",
+  "title": "Visita 1",
+  "description": "Descricao",
+  "companyId": "uuid",
+  "projectId": "uuid",
+  "clientName": "Cliente",
+  "clientContact": "11 99999-9999",
+  "address": "Rua X, 100",
+  "scheduledDate": "2024-01-15T10:00:00Z",
+  "duration": 60,
+  "status": "scheduled",
+  "priority": "medium",
+  "createdAt": "2024-01-01T00:00:00Z",
+  "updatedAt": "2024-01-01T00:00:00Z"
+}
+```
+### Anexos de visitas
+
+```
+GET    /api/visits/:id/attachments
+POST   /api/visits/:id/attachments
+DELETE /api/visits/:id/attachments/:attachmentId
+GET    /api/visits/:id/attachments/:attachmentId/info
+```
+
+### Comentarios de visitas
+
+```
+GET    /api/visits/:id/comments
+POST   /api/visits/:id/comments
+PUT    /api/visits/:id/comments/:commentId
+DELETE /api/visits/:id/comments/:commentId
+```
+
+### Historico de visitas
+
+```
+GET  /api/visits/:id/history
+POST /api/visits/:id/history
+GET  /api/visits/:id/history/stats
+```
+
+### Notificacoes e lembretes de visitas
+
+```
+GET  /api/visits/:id/notifications
+PUT  /api/visits/:id/notifications
+POST /api/visits/:id/send-reminder
+```
+
+### Relatorios de visitas
+
+```
+GET    /api/reports/templates
+POST   /api/reports/generate
+POST   /api/reports/preview
+POST   /api/reports/schedule
+GET    /api/reports/schedule
+DELETE /api/reports/schedule/:id
+```
+
+## Auditoria
+
+```
+GET  /api/audit-logs
+GET  /api/audit-logs/company/:companyId
+POST /api/audit-logs
+```
+
+## Setup e health
+
+```
+GET  /api/health
+GET  /api/setup/status
+POST /api/setup/migrate
+```

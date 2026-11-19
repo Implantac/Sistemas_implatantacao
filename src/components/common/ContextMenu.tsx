@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 interface ContextMenuItem {
   id: string;
   label: string;
-  icon?: React.ComponentType<{ size?: number; className?: string }>;
+  icon?: React.ComponentType<{ size?: string | number; className?: string }>;
   action: () => void;
   disabled?: boolean;
   separator?: boolean;

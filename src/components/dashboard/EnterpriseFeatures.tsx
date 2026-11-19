@@ -6,7 +6,7 @@ interface EnterpriseFeature {
   id: string;
   title: string;
   description: string;
-  icon: React.ComponentType<{ size?: number; className?: string }>;
+  icon: React.ComponentType<{ size?: string | number; className?: string }>;
   status: 'active' | 'beta' | 'coming_soon';
   usage: number;
   category: 'automation' | 'analytics' | 'security' | 'integration' | 'infrastructure';

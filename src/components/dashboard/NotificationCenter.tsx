@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { Bell, CheckCircle, AlertTriangle, Info, X } from 'lucide-react';
-import { notifications as mockNotifications } from '../../data/mockData';
 import { useData } from '../../contexts/DataContext';
 
 export const NotificationCenter: React.FC = () => {
@@ -8,7 +7,7 @@ export const NotificationCenter: React.FC = () => {
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
   const { notifications, markNotificationAsRead } = useData();
 
-  const allNotifications = [...notifications, ...mockNotifications];
+  const allNotifications = notifications;
   const unreadCount = allNotifications.filter(n => !n.isRead).length;
 
   const filteredNotifications = allNotifications.filter(notification => 

@@ -7,7 +7,7 @@ interface ExportDialogProps {
   isOpen: boolean;
   onClose: () => void;
   title: string;
-  data: Record<string, unknown>[];
+  data: any[];
   filename: string;
 }
 
@@ -20,7 +20,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
 }) => {
   const { showSuccess, showInfo, showError } = useToast();
   const [format, setFormat] = useState<'csv' | 'excel' | 'pdf' | 'json' | 'html'>('csv');
-  const [includeHeaders] = useState(true);
+  const [includeHeaders, setIncludeHeaders] = useState(true);
 
   if (!isOpen) return null;
 
