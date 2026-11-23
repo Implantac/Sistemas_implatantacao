@@ -20,7 +20,6 @@ import { useTenantAccess } from './hooks/useTenantAccess';
 import { AppLayout } from './layouts/AppLayout';
 import { AuthLayout } from './layouts/AuthLayout';
 
-const Dashboard = lazy(() => import('./components/dashboard/Dashboard').then((module) => ({ default: module.Dashboard })));
 const TaskManagement = lazy(() => import('./components/tasks/TaskManagement').then((module) => ({ default: module.TaskManagement })));
 const ProjectManagement = lazy(() => import('./components/projects/ProjectManagement').then((module) => ({ default: module.ProjectManagement })));
 const Communication = lazy(() => import('./components/communication/Communication').then((module) => ({ default: module.Communication })));
@@ -237,7 +236,10 @@ function App() {
   }
 
   const sectionComponentMap: Record<SectionId, JSX.Element> = {
-    dashboard: <Dashboard userRole={(user?.role as User['role']) || 'trainee'} />,
+    dashboard: <div className="rounded-xl border border-amber-300 bg-amber-50 p-6 text-amber-900" role="status">
+      <h1 className="text-xl font-bold">Dashboard temporariamente indisponível</h1>
+      <p className="mt-2">Indicadores demonstrativos foram retirados para evitar interpretações incorretas. Consulte a Central de Implantação para os indicadores disponíveis.</p>
+    </div>,
     operations: (
       <TenantAccessGate permission="dashboard:view" title="Acesso restrito" description="Seu papel no tenant nao permite acessar o dashboard SaaS.">
         <OperationsDashboard />

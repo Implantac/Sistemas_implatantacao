@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback, ReactNode } from 'react';
 import {
   Company,
   User,
@@ -67,9 +67,12 @@ interface DataContextType {
 
   // Logs de auditoria
   auditLogs: AuditLog[];
+  auditLogsStatus: 'idle' | 'loading' | 'ready' | 'error';
+  refreshAuditLogs: () => Promise<void>;
 
   // Visitas
   visits: Visit[];
+  visitsLoadError: boolean;
   addVisit: (visit: Omit<Visit, 'id' | 'createdAt' | 'updatedAt'>) => Promise<void>;
   updateVisit: (id: string, visit: Partial<Visit>) => Promise<void>;
   deleteVisit: (id: string) => Promise<void>;
@@ -78,6 +81,7 @@ interface DataContextType {
 
   // Notificações
   notifications: Notification[];
+  notificationsLoadError: boolean;
   addNotification: (notification: Omit<Notification, 'id' | 'createdAt'>) => void;
   markNotificationAsRead: (id: string) => Promise<void>;
   deleteNotification: (id: string) => void;
@@ -105,15 +109,30 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [trainingModules, setTrainingModules] = useState<TrainingModule[]>([]);
   const [feedbacks, setFeedbacks] = useState<Feedback[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [auditLogsStatus, setAuditLogsStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const auditRequest = useRef(0);
+  const refreshAuditLogs = useCallback(async () => {
+    const request = ++auditRequest.current;
+    setAuditLogsStatus('loading');
+    try {
+      const result = await api.auditLogs.getAll();
+      if (request === auditRequest.current) { setAuditLogs(result); setAuditLogsStatus('ready'); }
+    } catch {
+      if (request === auditRequest.current) { setAuditLogs([]); setAuditLogsStatus('error'); }
+    }
+  }, []);
+  useEffect(() => () => { auditRequest.current++; }, []);
   const [visits, setVisits] = useState<Visit[]>([]);
   const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [visitsLoadError, setVisitsLoadError] = useState(false);
+  const [notificationsLoadError, setNotificationsLoadError] = useState(false);
 
   const loadData = async () => {
     try {
       setLoading(true);
       setError(null);
 
-      const [companiesData, usersData, projectsData, tasksData, risksData, messagesData, trainingData, feedbacksData, visitsData, notificationsData, auditLogsData] = await Promise.all([
+      const [companiesData, usersData, projectsData, tasksData, risksData, messagesData, trainingData, feedbacksData, visitsData, notificationsData] = await Promise.all([
         api.companies.getAll().catch(() => []),
         api.users.getAll().catch(() => []),
         api.projects.getAll().catch(() => []),
@@ -122,9 +141,8 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         api.messages.getAll().catch(() => []),
         api.trainingModules.getAll().catch(() => []),
         api.feedbacks.getAll().catch(() => []),
-        api.visits.getAll().catch(() => []),
-        api.notifications.getAll().catch(() => []),
-        api.auditLogs.getAll().catch(() => [])
+        api.visits.getAll().then(data => ({data, failed:false})).catch(() => ({data: [] as Visit[], failed:true})),
+        api.notifications.getAll().then(data => ({data, failed:false})).catch(() => ({data: [] as Notification[], failed:true}))
       ]);
 
       setCompanies(companiesData);
@@ -135,9 +153,10 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       setMessages(messagesData);
       setTrainingModules(trainingData);
       setFeedbacks(feedbacksData);
-      setVisits(visitsData);
-      setNotifications(notificationsData);
-      setAuditLogs(auditLogsData);
+      setVisits(visitsData.data);
+      setVisitsLoadError(visitsData.failed);
+      setNotifications(notificationsData.data);
+      setNotificationsLoadError(notificationsData.failed);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load data');
       console.error('Error loading data:', err);
@@ -485,12 +504,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       })
       .catch((err) => {
         console.error('Error creating notification:', err);
-        const fallbackNotification: Notification = {
-          ...notificationData,
-          id: crypto.randomUUID(),
-          createdAt: new Date().toISOString()
-        };
-        setNotifications(prev => [fallbackNotification, ...prev]);
+        // Do not display a local notification as if it had been persisted.
       });
   };
 
@@ -546,6 +560,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     updateTrainingModule,
     deleteTrainingModule,
     visits,
+    visitsLoadError,
     addVisit,
     updateVisit,
     deleteVisit,
@@ -556,7 +571,10 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     updateFeedback,
     deleteFeedback,
     auditLogs,
+    auditLogsStatus,
+    refreshAuditLogs,
     notifications,
+    notificationsLoadError,
     addNotification,
     markNotificationAsRead,
     deleteNotification,

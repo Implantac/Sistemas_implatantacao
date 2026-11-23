@@ -5,6 +5,7 @@ import { success, notFound } from '../utils/ApiResponse';
 import { validateBody, validateParams, validateQuery, paginationQuerySchema } from '../middlewares/validateRequest';
 import { asyncHandler } from '../utils/asyncHandler';
 import { getRequestAuditContext } from '../utils/requestAuditContext';
+import { validateVisitReferences } from '../middlewares/visitManagementAccess';
 import type { AuthenticatedRequest } from '../middlewares/requireAuth';
 
 const uuidSchema = z.object({ id: z.string().uuid('ID invalido') });
@@ -73,6 +74,7 @@ export class VisitController {
 
   create = [
     validateBody(createSchema),
+    validateVisitReferences,
     asyncHandler(async (req: Request, res: Response) => {
       const user = (req as AuthenticatedRequest).user;
       const created = await this.service.create(req.body, user.organizationId, user.id, getRequestAuditContext(req));
@@ -83,6 +85,7 @@ export class VisitController {
   update = [
     validateParams(uuidSchema),
     validateBody(createSchema.partial()),
+    validateVisitReferences,
     asyncHandler(async (req: Request, res: Response) => {
       const user = (req as AuthenticatedRequest).user;
       const updated = await this.service.update(String(req.params.id), req.body, user.organizationId, user.id, getRequestAuditContext(req));
@@ -137,7 +140,8 @@ export class VisitController {
         String(req.params.commentId),
         req.body.content,
         user.organizationId,
-        user.id
+        user.id,
+        getRequestAuditContext(req)
       );
       if (!updated) { notFound(res, 'Comentario nao encontrado'); return; }
       success(res, updated);
@@ -152,7 +156,8 @@ export class VisitController {
         String(req.params.id),
         String(req.params.commentId),
         user.organizationId,
-        user.id
+        user.id,
+        getRequestAuditContext(req)
       );
       if (!deleted) { notFound(res, 'Comentario nao encontrado'); return; }
       success(res, { deleted: true });

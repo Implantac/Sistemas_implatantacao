@@ -44,7 +44,11 @@ export async function updatePhase(db: PoolClient, projectId: string, phaseId: st
   if (!['pending', 'in_progress', 'blocked', 'completed'].includes(next)) throw new PhaseConflict('Status de fase invalido.');
   if (next !== phase.status) {
     const transitions: Record<string, string[]> = { pending: ['in_progress', 'blocked'], in_progress: ['blocked', 'completed'], blocked: ['in_progress'], completed: [] };
-    if (!transitions[phase.status]?.includes(next)) throw new PhaseConflict('Transicao de status nao permitida. Fases concluidas nao podem ser reabertas por esta operacao.');
+    if (!transitions[phase.status]?.includes(next)) {
+      if (phase.status === 'completed') throw new PhaseConflict('Fase concluida so pode ser reaberta pela operacao de reabertura.');
+      if (next === 'completed') throw new PhaseConflict('Para concluir a fase, primeiro coloque-a em andamento e cumpra os requisitos de conclusao.');
+      throw new PhaseConflict('Transicao de status nao permitida para a fase atual.');
+    }
     if (next === 'in_progress' && index > 0 && (phases[index - 1].status !== 'completed' || (phases[index - 1].client_approval_status !== 'approved' || !phases[index - 1].client_approval_verified))) {
       throw new PhaseConflict('A fase anterior precisa estar concluida e aceita pelo cliente.');
     }

@@ -1,6 +1,6 @@
 import type { ApiResponse } from '../types/api';
 
-const DEFAULT_API_BASE_URL = 'http://localhost:3001/api/v1';
+const DEFAULT_API_BASE_URL = '/api/v1';
 
 const normalizeApiBaseUrl = (value: string) => {
   const normalizedValue = value.trim().replace(/\/+$/, '');
@@ -40,8 +40,24 @@ interface RequestConfig extends RequestInit {
   retries?: number;
 }
 
+// Retry only safe reads and only for temporary failures. A write can have
+// committed even when the response is lost, so never repeat it here.
+const retryableStatus = (status: number) => [408, 429, 500, 502, 503, 504].includes(status);
+
+function waitBeforeRetry(ms: number, signal?: AbortSignal | null): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(new DOMException('Requisição cancelada', 'AbortError')); return; }
+    const timer = setTimeout(() => { signal?.removeEventListener('abort', abort); resolve(); }, ms);
+    const abort = () => { clearTimeout(timer); signal?.removeEventListener('abort', abort); reject(new DOMException('Requisição cancelada', 'AbortError')); };
+    signal?.addEventListener('abort', abort, { once: true });
+  });
+}
+
 export async function apiFetch<T>(input: string, config: RequestConfig = {}): Promise<T> {
-  const { retries = 2, ...init } = config;
+  const { retries: requestedRetries = 2, ...init } = config;
+  const method = (init.method || 'GET').toUpperCase();
+  const safeRead = method === 'GET' || method === 'HEAD';
+  const retries = safeRead && Number.isFinite(requestedRetries) ? Math.max(0, Math.min(2, Math.floor(requestedRetries))) : 0;
   const url = resolveUrl(input);
   const token = localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) || localStorage.getItem('authToken') || localStorage.getItem('auth_token');
   const headers = new Headers(init.headers || {});
@@ -49,52 +65,37 @@ export async function apiFetch<T>(input: string, config: RequestConfig = {}): Pr
   if (!headers.has('Content-Type') && !(init.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
   }
+  if (token && !headers.has('Authorization')) headers.set('Authorization', `Bearer ${token}`);
+  if (API_BASE_URL.startsWith('/') && headers.has('Authorization')) headers.set('X-ERP-Authorization', headers.get('Authorization')!);
 
-  if (token && !headers.has('Authorization')) {
-    headers.set('Authorization', `Bearer ${token}`);
-  }
-
-  if (API_BASE_URL.startsWith('/') && headers.has('Authorization')) {
-    headers.set('X-ERP-Authorization', headers.get('Authorization')!);
-  }
-
-  let lastError: Error | undefined;
-
-  for (let attempt = 0; attempt <= retries; attempt++) {
+  for (let attempt = 0; ; attempt++) {
+    let response: Response;
     try {
-      const response = await fetch(url, { ...init, headers });
-
-      if (response.status === 401) {
-        dispatchAuthExpired();
-        throw new Error('Nao autorizado: sua sessao expirou');
-      }
-
-      const body = await parseJsonSafely(response) as ApiResponse<T>;
-
-      if (!response.ok) {
-        const message = (body as any)?.message || `Erro HTTP ${response.status}`;
-        throw new Error(message);
-      }
-
-      if (body && typeof body === 'object' && 'success' in body) {
-        if (!body.success) {
-          throw new Error((body as any).message || 'Erro na operacao');
-        }
-        return (body as any).data as T;
-      }
-
-      return body as T;
-    } catch (err) {
-      lastError = err as Error;
-      if (attempt < retries && !(err instanceof Error && err.message.includes('Nao autorizado'))) {
-        await new Promise((r) => setTimeout(r, 1000 * Math.pow(2, attempt)));
-        continue;
-      }
-      break;
+      response = await fetch(url, { ...init, headers });
+    } catch (error) {
+      if (init.signal?.aborted || (error instanceof Error && error.name === 'AbortError') || attempt >= retries) throw error;
+      await waitBeforeRetry(1000 * Math.pow(2, attempt), init.signal);
+      continue;
     }
-  }
 
-  throw lastError || new Error('Falha na requisicao');
+    if (response.status === 401) {
+      dispatchAuthExpired();
+      throw new Error('Nao autorizado: sua sessao expirou');
+    }
+    if (retryableStatus(response.status) && attempt < retries) {
+      // Avoid retaining an unread response body on an abandoned attempt.
+      await response.body?.cancel().catch(() => {});
+      await waitBeforeRetry(1000 * Math.pow(2, attempt), init.signal);
+      continue;
+    }
+    const body = await parseJsonSafely(response) as ApiResponse<T>;
+    if (!response.ok) throw new Error((body as any)?.message || `Erro HTTP ${response.status}`);
+    if (body && typeof body === 'object' && 'success' in body) {
+      if (!body.success) throw new Error((body as any).message || 'Erro na operacao');
+      return (body as any).data as T;
+    }
+    return body as T;
+  }
 }
 
 export function setAuthToken(token: string | null) {

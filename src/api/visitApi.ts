@@ -10,6 +10,7 @@ export const visitApi = {
     async createComment(visitId: string, comment: Omit<VisitComment, 'id' | 'visitId' | 'createdAt' | 'updatedAt'>): Promise<VisitComment> {
       return apiFetch<VisitComment>(`/api/visits/${visitId}/comments`, {
         method: 'POST',
+        retries: 0, // Creation has no idempotency key; a retry may duplicate it.
         body: JSON.stringify(comment)
       });
     },
@@ -17,13 +18,15 @@ export const visitApi = {
     async updateComment(visitId: string, commentId: string, content: string): Promise<VisitComment> {
       return apiFetch<VisitComment>(`/api/visits/${visitId}/comments/${commentId}`, {
         method: 'PUT',
+        retries: 0,
         body: JSON.stringify({ content })
       });
     },
 
     async deleteComment(visitId: string, commentId: string): Promise<void> {
       await apiFetch<{ deleted: boolean }>(`/api/visits/${visitId}/comments/${commentId}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        retries: 0
       });
     }
   },

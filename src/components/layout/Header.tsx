@@ -54,6 +54,7 @@ const HeaderComponent: React.FC<HeaderProps> = ({
   const [switchingOrganizationId, setSwitchingOrganizationId] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loadingNotifications, setLoadingNotifications] = useState(false);
+  const [notificationsError, setNotificationsError] = useState(false);
   const [updatingNotificationId, setUpdatingNotificationId] = useState<string | null>(null);
 
   const user: AppUser = propCurrentUser || {
@@ -118,25 +119,27 @@ const HeaderComponent: React.FC<HeaderProps> = ({
   }, [user.id, organizationId]);
 
   useEffect(() => {
+    let active = true;
     const loadNotifications = async () => {
+      setNotifications([]);
+      setNotificationsError(false);
       if (!organizationId || !user.id) {
-        setNotifications([]);
+        setLoadingNotifications(false);
         return;
       }
-
       setLoadingNotifications(true);
       try {
         const rows = await api.platform.getNotifications(organizationId, 12);
-        setNotifications(rows);
+        if (active) setNotifications(rows);
       } catch (error) {
         console.error('Error loading platform notifications:', error);
-        setNotifications([]);
+        if (active) { setNotifications([]); setNotificationsError(true); }
       } finally {
-        setLoadingNotifications(false);
+        if (active) setLoadingNotifications(false);
       }
     };
-
     void loadNotifications();
+    return () => { active = false; };
   }, [organizationId, user.id]);
 
   const handleOrganizationSwitch = (nextOrganizationId: string) => {
@@ -332,7 +335,7 @@ const HeaderComponent: React.FC<HeaderProps> = ({
               <div className="absolute right-24 mt-3 w-96 max-w-[calc(100vw-2rem)] rounded-2xl border border-gray-200/50 bg-white/95 py-3 shadow-2xl backdrop-blur-xl dark:border-gray-700/50 dark:bg-gray-800/95 z-[99999] animate-scaleIn">
                 <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3 dark:border-gray-700">
                   <div>
-                    <p className="text-sm font-semibold text-gray-900 dark:text-white">Notificações da organização</p>
+                    <p className="text-sm font-semibold text-gray-900 dark:text-white">Suas notificações</p>
                     <p className="text-xs text-gray-500 dark:text-gray-400">
                       {unreadNotificationCount} pendente(s) de leitura
                     </p>
@@ -352,6 +355,8 @@ const HeaderComponent: React.FC<HeaderProps> = ({
                     <div className="px-4 py-8 text-center text-sm text-gray-500 dark:text-gray-400">
                       Carregando notificações...
                     </div>
+                  ) : notificationsError ? (
+                    <p className="px-4 py-5 text-sm text-red-600">Não foi possível carregar suas notificações.</p>
                   ) : notifications.length === 0 ? (
                     <div className="px-4 py-8 text-center text-sm text-gray-500 dark:text-gray-400">
                       Nenhuma notificação persistente para esta organização.

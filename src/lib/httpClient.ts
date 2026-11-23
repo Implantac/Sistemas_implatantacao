@@ -4,7 +4,7 @@ import axios from 'axios';
 // O backend espera um JWT válido em Authorization: Bearer <jwt>.
 const AUTH_TOKEN_STORAGE_KEY = 'token';
 const AUTH_TOKEN_LEGACY_KEYS = ['authToken', 'auth_token'];
-const DEFAULT_API_BASE_URL = 'http://localhost:3001/api/v1';
+const DEFAULT_API_BASE_URL = '/api/v1';
 
 const normalizeApiBaseUrl = (value: string) => {
   const normalizedValue = value.trim().replace(/\/+$/, '');

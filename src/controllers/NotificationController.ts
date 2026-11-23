@@ -34,7 +34,7 @@ export class NotificationController {
     validateParams(uuidSchema),
     asyncHandler(async (req: Request, res: Response) => {
       const user = (req as AuthenticatedRequest).user;
-      const n = await this.service.getById(String(req.params.id), user.organizationId);
+      const n = await this.service.getById(String(req.params.id), user.organizationId, user.id);
       if (!n) { notFound(res, 'Notificacao nao encontrada'); return; }
       success(res, n);
     }),
@@ -63,7 +63,7 @@ export class NotificationController {
     validateParams(uuidSchema),
     asyncHandler(async (req: Request, res: Response) => {
       const user = (req as AuthenticatedRequest).user;
-      const deleted = await this.service.delete(String(req.params.id), user.organizationId);
+      const deleted = await this.service.delete(String(req.params.id), user.organizationId, user.id);
       if (!deleted) { notFound(res, 'Notificacao nao encontrada'); return; }
       success(res, { deleted: true });
     }),

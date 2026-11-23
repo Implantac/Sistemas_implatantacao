@@ -28,46 +28,59 @@ export default function VisitComments({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editContent, setEditContent] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const inFlight = useRef(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newComment.trim() || submitting) return;
+    if (!newComment.trim() || inFlight.current) return;
 
+    inFlight.current = true;
+    setFailure(null);
     setSubmitting(true);
     try {
       await onAddComment(newComment, replyingTo || undefined);
       setNewComment('');
       setReplyingTo(null);
     } catch (error) {
-      console.error('Error adding comment:', error);
+      setFailure('Não foi possível confirmar o envio. Recarregue os comentários e confira se ele foi salvo antes de tentar novamente.');
     } finally {
+      inFlight.current = false;
       setSubmitting(false);
     }
   };
 
   const handleEdit = async (commentId: string) => {
-    if (!editContent.trim() || submitting) return;
+    if (!editContent.trim() || inFlight.current) return;
 
+    inFlight.current = true;
+    setFailure(null);
     setSubmitting(true);
     try {
       await onEditComment(commentId, editContent);
       setEditingId(null);
       setEditContent('');
     } catch (error) {
-      console.error('Error editing comment:', error);
+      setFailure('Não foi possível confirmar a edição. Recarregue os comentários e confira o resultado antes de tentar novamente.');
     } finally {
+      inFlight.current = false;
       setSubmitting(false);
     }
   };
 
   const handleDelete = async (commentId: string) => {
-    if (!confirm('Tem certeza que deseja excluir este comentário?')) return;
-
+    if (inFlight.current || !confirm('Tem certeza que deseja excluir este comentário?')) return;
+    inFlight.current = true;
+    setFailure(null);
+    setSubmitting(true);
     try {
       await onDeleteComment(commentId);
-    } catch (error) {
-      console.error('Error deleting comment:', error);
+    } catch {
+      setFailure('Não foi possível confirmar a exclusão. Comentários com respostas ou anexos não podem ser excluídos. Recarregue e confira o resultado antes de tentar novamente.');
+    } finally {
+      inFlight.current = false;
+      setSubmitting(false);
     }
   };
 
@@ -121,6 +134,7 @@ export default function VisitComments({
           {isAuthor && !readOnly && !isEditing && (
             <div className="flex items-center gap-2">
               <button
+                disabled={submitting}
                 onClick={() => startEdit(comment)}
                 className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors"
                 title="Editar"
@@ -128,6 +142,7 @@ export default function VisitComments({
                 <Edit2 className="w-4 h-4" />
               </button>
               <button
+                disabled={submitting}
                 onClick={() => handleDelete(comment.id)}
                 className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
                 title="Excluir"
@@ -168,27 +183,18 @@ export default function VisitComments({
           <>
             <p className="text-gray-700 whitespace-pre-wrap">{comment.content}</p>
 
-            {/* Attachments */}
-            {comment.attachments && comment.attachments.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-2">
-                {comment.attachments.map((attachment) => (
-                  <a
-                    key={attachment.id}
-                    href={attachment.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-2 px-3 py-1.5 bg-gray-100 hover:bg-gray-200 rounded-lg text-sm text-gray-700 transition-colors"
-                  >
-                    <Paperclip className="w-4 h-4" />
-                    <span>{attachment.name}</span>
-                  </a>
-                ))}
+            {/* Legacy attachment URLs are unverified; do not render them as links. */}
+            {Array.isArray(comment.attachments) && comment.attachments.length > 0 && (
+              <div className="mt-3 flex items-center gap-2 text-sm text-gray-600" role="note">
+                <Paperclip className="w-4 h-4" />
+                <span>Anexos antigos indisponíveis até validação segura.</span>
               </div>
             )}
 
             {/* Reply button */}
             {!readOnly && !isReply && (
               <button
+                disabled={submitting}
                 onClick={() => startReply(comment.id)}
                 className="mt-3 flex items-center gap-2 text-sm text-gray-600 hover:text-blue-600 transition-colors"
               >
@@ -211,6 +217,7 @@ export default function VisitComments({
 
   return (
     <div className="space-y-4">
+      {failure && <div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">{failure}</div>}
       {/* New comment form */}
       {!readOnly && (
         <form onSubmit={handleSubmit} className="bg-gray-50 rounded-xl p-4 border-2 border-gray-200">
@@ -238,7 +245,7 @@ export default function VisitComments({
 
           <div className="mt-3 flex items-center justify-between">
             <p className="text-sm text-gray-500">
-              Use @ para mencionar usuários
+              Menções e notificações ainda não estão disponíveis nesta tela.
             </p>
             <button
               type="submit"

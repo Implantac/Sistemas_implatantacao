@@ -1,9 +1,12 @@
 import { Router } from 'express';
 import { VisitController } from '../controllers/VisitController';
 import { requireAuth } from '../middlewares/requireAuth';
+import { visitManagementAccess } from '../middlewares/visitManagementAccess';
 
 const router = Router();
 const controller = new VisitController();
+
+router.use(requireAuth, visitManagementAccess('token'));
 
 router.get('/', requireAuth, controller.list);
 router.get('/:id/comments', requireAuth, ...controller.listComments);

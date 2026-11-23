@@ -52,7 +52,7 @@ const COLUMNS: VisitColumn[] = [
 ];
 
 export default function VisitBoard() {
-  const { visits, users, companies, addVisit, updateVisit, deleteVisit } = useData();
+  const { visits, visitsLoadError, loading, refreshData, users, companies, addVisit, updateVisit, deleteVisit } = useData();
   const { showError, showInfo, showSuccess } = useToast();
   const [columns, setColumns] = useState<VisitColumn[]>(COLUMNS);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -373,6 +373,14 @@ export default function VisitBoard() {
     .sort((a, b) => parseISO(a.scheduledDate).getTime() - parseISO(b.scheduledDate).getTime());
   const agendaTodayVisits = filteredVisits.filter((visit) =>
     isWithinInterval(parseISO(visit.scheduledDate), { start: startOfDay(new Date()), end: endOfDay(new Date()) })
+  );
+
+  if (loading) return <p>Carregando visitas...</p>;
+  if (visitsLoadError) return (
+    <div role="alert" className="rounded-xl border border-amber-300 p-5 text-amber-800 dark:text-amber-200">
+      Não foi possível carregar as visitas. Confira sua permissão ou tente novamente.
+      <button className="ml-3 underline" onClick={() => void refreshData()}>Tentar novamente</button>
+    </div>
   );
 
   return (

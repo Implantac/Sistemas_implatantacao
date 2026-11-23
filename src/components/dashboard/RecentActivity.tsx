@@ -38,7 +38,7 @@ const getActivityColor = (type: Activity['type']) => {
 };
 
 export const RecentActivity: React.FC = () => {
-  const { auditLogs } = useData();
+  const { auditLogs, auditLogsStatus } = useData();
 
   const recentAuditActivities = auditLogs.slice(0, 3).map(log => ({
     id: log.id,
@@ -50,7 +50,7 @@ export const RecentActivity: React.FC = () => {
            log.action.includes('update') ? 'Item atualizado' : 'Ação executada',
     description: `${log.action} em ${log.resource}`,
     timestamp: log.timestamp,
-    user: log.userId === '1' ? 'Maria Silva' : 'Sistema'
+    user: log.userId || 'Não informado'
   }));
   const allActivities = recentAuditActivities.slice(0, 6);
 
@@ -69,7 +69,9 @@ export const RecentActivity: React.FC = () => {
       <h3 className="text-lg font-semibold text-primary mb-4">Atividade Recente</h3>
       
       <div className="space-y-4">
-        {allActivities.length === 0 ? (
+        {auditLogsStatus !== 'ready' ? (
+          <p className="text-sm text-gray-500">Atividades de auditoria não carregadas.</p>
+        ) : allActivities.length === 0 ? (
           <p className="text-sm text-gray-500">Sem atividades recentes.</p>
         ) : (
           allActivities.map((activity) => (

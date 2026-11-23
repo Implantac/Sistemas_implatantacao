@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Shield, Search, Download, Eye, User, Calendar, Activity, Plus, Edit, Trash2, LogIn } from 'lucide-react';
 import { useData } from '../../contexts/DataContext';
 import { Modal } from '../common/Modal';
+import { safeCsv } from '../../utils/safeCsv';
 
 export const AuditLogs: React.FC = () => {
-  const { auditLogs, users } = useData();
+  const { auditLogs, auditLogsStatus, refreshAuditLogs, users } = useData();
+  useEffect(() => { void refreshAuditLogs(); }, [refreshAuditLogs]);
   const [searchTerm, setSearchTerm] = useState('');
   const [actionFilter, setActionFilter] = useState<string>('all');
   const [userFilter, setUserFilter] = useState<string>('all');
@@ -62,7 +64,7 @@ export const AuditLogs: React.FC = () => {
       log.resourceId,
       log.ipAddress
     ]);
-    const csv = [header, ...rows].map((row) => row.map((item) => `"${String(item ?? '')}"`).join(',')).join('\n');
+    const csv = safeCsv([header, ...rows]);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -76,12 +78,17 @@ export const AuditLogs: React.FC = () => {
 
   const selectedLog = selectedLogId ? auditLogs.find((log) => log.id === selectedLogId) : null;
 
+  if (auditLogsStatus !== 'ready') return <section className="space-y-4">
+    <h2 className="text-2xl font-bold">Logs de Auditoria</h2>
+    {auditLogsStatus === 'error' ? <><p role="alert">Não foi possível carregar a auditoria ou você não tem permissão.</p><button className="rounded border px-3 py-2" onClick={() => void refreshAuditLogs()}>Tentar novamente</button></> : <p>Carregando auditoria…</p>}
+  </section>;
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-2xl font-bold text-gray-900">Logs de Auditoria</h2>
-          <p className="text-gray-600 mt-1">Monitore todas as ações realizadas na plataforma</p>
+          <p className="text-gray-600 mt-1">Exibindo até 50 registros recentes da organização; esta página não representa o histórico completo.</p>
         </div>
         <button 
           onClick={exportLogs}

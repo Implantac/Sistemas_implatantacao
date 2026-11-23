@@ -1,5 +1,6 @@
 import { BaseRepository } from './BaseRepository';
 import { query } from '../lib/database';
+import type { PoolClient } from 'pg';
 import type { VisitAttachment } from '../types';
 
 export interface VisitInput {
@@ -78,8 +79,8 @@ export class VisitRepository extends BaseRepository {
     return rows[0] || null;
   }
 
-  async create(data: VisitInput & { createdBy: string; organizationId: string }) {
-    const { rows } = await query(`
+  async create(data: VisitInput & { createdBy: string; organizationId: string }, client?: PoolClient) {
+    const { rows } = await (client ? client.query.bind(client) : query)(`
       INSERT INTO visits (title, description, company_id, project_id, client_name, client_contact,
         address, scheduled_date, duration, status, priority, assigned_to, created_by,
         notes, checklist, attachments, location, organization_id)
@@ -96,7 +97,7 @@ export class VisitRepository extends BaseRepository {
     return rows[0];
   }
 
-  async update(id: string, organizationId: string, updates: Partial<VisitInput>) {
+  async update(id: string, organizationId: string, updates: Partial<VisitInput>, client?: PoolClient) {
     const allowed = [
       'title','description','client_name','client_contact','address',
       'scheduled_date','duration','status','priority','assigned_to',
@@ -117,7 +118,7 @@ export class VisitRepository extends BaseRepository {
     if (sets.length === 0) return null;
     sets.push('updated_at = NOW()');
     values.push(id, organizationId);
-    const { rows } = await query(`
+    const { rows } = await (client ? client.query.bind(client) : query)(`
       UPDATE visits SET ${sets.join(', ')} WHERE id = $${p} AND organization_id = $${p+1} RETURNING *
     `, values);
     return rows[0] || null;
@@ -175,8 +176,8 @@ export class VisitRepository extends BaseRepository {
     return roots;
   }
 
-  async createComment(visitId: string, organizationId: string, userId: string, data: VisitCommentInput) {
-    const { rows } = await query(`
+  async createComment(visitId: string, organizationId: string, userId: string, data: VisitCommentInput, client?: PoolClient) {
+    const { rows } = await (client ? client.query.bind(client) : query)(`
       WITH inserted AS (
         INSERT INTO visit_comments (visit_id, user_id, content, mentions, attachments, parent_id)
         SELECT $1, $3, $4, $5::jsonb, $6::jsonb, $7::uuid
@@ -226,8 +227,8 @@ export class VisitRepository extends BaseRepository {
     return rows[0] || null;
   }
 
-  async updateComment(visitId: string, commentId: string, organizationId: string, userId: string, content: string) {
-    const { rows } = await query(`
+  async updateComment(visitId: string, commentId: string, organizationId: string, userId: string, content: string, client?: PoolClient) {
+    const { rows } = await (client ? client.query.bind(client) : query)(`
       WITH updated AS (
         UPDATE visit_comments vc
         SET content = $5, is_edited = true, edited_at = NOW(), updated_at = NOW()
@@ -266,8 +267,8 @@ export class VisitRepository extends BaseRepository {
     return rows[0] || null;
   }
 
-  async deleteComment(visitId: string, commentId: string, organizationId: string, userId: string) {
-    const { rows } = await query(`
+  async deleteComment(visitId: string, commentId: string, organizationId: string, userId: string, client?: PoolClient) {
+    const { rows } = await (client ? client.query.bind(client) : query)(`
       DELETE FROM visit_comments vc
       USING visits v
       WHERE vc.id = $1
@@ -323,8 +324,8 @@ export class VisitRepository extends BaseRepository {
     description: string;
     ipAddress?: string | null;
     userAgent?: string | null;
-  }) {
-    await query(`
+  }, client?: PoolClient) {
+    await (client ? client.query.bind(client) : query)(`
       INSERT INTO visit_history (
         visit_id, user_id, action, field_name, old_value, new_value, description, ip_address, user_agent
       )

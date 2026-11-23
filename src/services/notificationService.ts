@@ -4,12 +4,12 @@ import { query } from '../lib/database';
 export class NotificationService {
   private repo = new NotificationRepository();
 
-  async list(organizationId: string, page: number, limit: number, userId?: string) {
+  async list(organizationId: string, page: number, limit: number, userId: string) {
     return this.repo.list(organizationId, page, limit, userId);
   }
 
-  async getById(id: string, organizationId: string) {
-    return this.repo.getById(id, organizationId);
+  async getById(id: string, organizationId: string, userId: string) {
+    return this.repo.getById(id, organizationId, userId);
   }
 
   async create(data: NotificationInput, organizationId: string) {
@@ -20,8 +20,8 @@ export class NotificationService {
     return this.repo.markAsRead(id, organizationId, userId);
   }
 
-  async delete(id: string, organizationId: string) {
-    return this.repo.delete(id, organizationId);
+  async delete(id: string, organizationId: string, userId: string) {
+    return this.repo.delete(id, organizationId, userId);
   }
 }
 

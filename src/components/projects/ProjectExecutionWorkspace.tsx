@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarClock, CheckCircle2, ClipboardList, History, Layers3, ListTodo, MessageSquareText, PencilLine, Rocket } from 'lucide-react';
 import type { ProjectExecutionWorkspace, ProjectWorkspacePreferences } from '../../types';
 import { api } from '../../services/api';
@@ -6,6 +6,12 @@ import { Card } from '../common/Card';
 import { ProgressBar } from '../common/ProgressBar';
 import { StatusBadge } from '../common/StatusBadge';
 import { useTenantContext } from '../../hooks/useTenantContext';
+
+// A training date is a calendar day, not a UTC instant. Avoid shifting it in local time.
+const formatTrainingDay = (value: unknown): string => {
+  const date = String(value ?? '').slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date.split('-').reverse().join('/') : 'Data não disponível';
+};
 
 interface ProjectExecutionWorkspaceProps {
   projectId: string;
@@ -37,6 +43,7 @@ export const ProjectExecutionWorkspaceView: React.FC<ProjectExecutionWorkspacePr
   const [creatingChecklistPhaseId, setCreatingChecklistPhaseId] = useState<string | null>(null);
   const [quickTrainingDrafts, setQuickTrainingDrafts] = useState<Record<string, { moduleName: string; trainingDate: string }>>({});
   const [creatingTrainingPhaseId, setCreatingTrainingPhaseId] = useState<string | null>(null);
+  const creatingTrainingRef = useRef(false);
   const [phaseError, setPhaseError] = useState<string | null>(null);
   const [reopenPhaseId, setReopenPhaseId] = useState<string | null>(null);
   const [reopenReason, setReopenReason] = useState('');
@@ -488,16 +495,18 @@ export const ProjectExecutionWorkspaceView: React.FC<ProjectExecutionWorkspacePr
 
     const draft = quickTrainingDrafts[phaseId];
     const moduleName = draft?.moduleName?.trim() || '';
-    if (!moduleName) {
+    if (!moduleName || !draft?.trainingDate || creatingTrainingRef.current) {
       return;
     }
 
+    creatingTrainingRef.current = true;
+    setPhaseError(null);
     try {
       setCreatingTrainingPhaseId(phaseId);
       const updatedWorkspace = await api.platform.createProjectTraining(workspace.project.id, {
         moduleName,
         projectPhaseId: phaseId,
-        trainingDate: draft?.trainingDate || undefined,
+        trainingDate: draft.trainingDate,
       });
       setWorkspace(updatedWorkspace);
       setQuickTrainingDrafts((current) => ({
@@ -509,8 +518,9 @@ export const ProjectExecutionWorkspaceView: React.FC<ProjectExecutionWorkspacePr
       }));
       setFocusedPhaseId(phaseId);
     } catch (error) {
-      setPhaseError(error instanceof Error ? error.message : 'Nao foi possivel atualizar o item.');
+      setPhaseError(`${error instanceof Error ? error.message : 'Não foi possível confirmar o treinamento.'} Recarregue o projeto e verifique se o registro foi criado antes de tentar novamente.`);
     } finally {
+      creatingTrainingRef.current = false;
       setCreatingTrainingPhaseId(null);
     }
   };
@@ -1166,6 +1176,7 @@ export const ProjectExecutionWorkspaceView: React.FC<ProjectExecutionWorkspacePr
                     />
                     <input
                       type="date"
+                      aria-label={`Data do treinamento: ${phase.name}`}
                       value={quickTrainingDrafts[phase.id]?.trainingDate || ''}
                       onChange={(event) =>
                         setQuickTrainingDrafts((current) => ({
@@ -1180,6 +1191,7 @@ export const ProjectExecutionWorkspaceView: React.FC<ProjectExecutionWorkspacePr
                       className="rounded-xl border border-gray-300 px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-700 dark:text-white"
                     />
                   </div>
+                  <p className="text-xs text-gray-600 dark:text-gray-300">Informe a data. Este registro não cria compromisso na agenda nem confirma horário, consultor ou participantes.</p>
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
@@ -1200,7 +1212,8 @@ export const ProjectExecutionWorkspaceView: React.FC<ProjectExecutionWorkspacePr
                       }}
                       disabled={
                         creatingTrainingPhaseId === phase.id ||
-                        !(quickTrainingDrafts[phase.id]?.moduleName || '').trim()
+                        !(quickTrainingDrafts[phase.id]?.moduleName || '').trim() ||
+                        !quickTrainingDrafts[phase.id]?.trainingDate
                       }
                       className="rounded-xl border border-gray-300 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-gray-700 disabled:opacity-50 dark:border-gray-600 dark:text-gray-200"
                     >
@@ -2021,7 +2034,7 @@ export const ProjectExecutionWorkspaceView: React.FC<ProjectExecutionWorkspacePr
                     <div>
                       <p className="font-medium text-gray-900 dark:text-white">{training.moduleName}</p>
                       <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
-                        {new Date(training.trainingDate).toLocaleDateString('pt-BR')} • {training.durationHours}h
+                        {formatTrainingDay(training.trainingDate)} • {training.durationHours}h
                       </p>
                     </div>
                     <StatusBadge status={training.status} size="sm" />

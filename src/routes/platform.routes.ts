@@ -10,6 +10,9 @@ import { createTemplateWithTasks, applyProjectTemplate } from '../services/templ
 import { acceptDocument, requestDocumentReview } from '../services/documentAcceptance';
 import { resolvePortalProjectProfile } from '../utils/portalProjectAccess';
 import { assertTaskAssignee } from '../services/taskAssignee';
+import { visitManagementAccess } from '../middlewares/visitManagementAccess';
+import { deleteVisitSafely } from '../services/deleteVisit';
+import { notificationAccess, notificationIdentitySql } from '../middlewares/notificationAccess';
 import { z } from 'zod';
 import { badRequest, forbidden } from '../utils/ApiResponse';
 import type { AuthenticatedRequest } from '../middlewares/requireAuth';
@@ -5325,6 +5328,23 @@ router.get('/organizations/:id/document-governance', asyncHandler(async (req, re
   });
 }));
 
+// Temporary containment: these legacy routes lack reliable scope, reference checks,
+// conflict detection and persisted time-log approvals. Preserve data read-only for
+// current management until a transactional, project-scoped implementation exists.
+for (const path of ['/appointments', '/time-logs']) {
+  router.use(path, visitManagementAccess('query'), (req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.status(503).json({ success:false, code:'OPERATIONS_WRITE_UNAVAILABLE', message:'Alterações temporariamente indisponíveis enquanto agenda e horas são revisadas.' });
+      return;
+    }
+    if (path === '/time-logs' && req.path === '/insights') {
+      res.status(503).json({ success:false, code:'TIME_LOG_INSIGHTS_UNAVAILABLE', message:'Indicadores de horas temporariamente indisponíveis.' });
+      return;
+    }
+    next();
+  });
+}
+
 router.get('/appointments', asyncHandler(async (req, res) => {
   const organizationId = String(req.query.organizationId || req.organizationId || '');
   if (organizationId) {
@@ -5339,13 +5359,13 @@ router.get('/appointments', asyncHandler(async (req, res) => {
        project_id AS "projectId",
        consultant_id AS "consultantId",
        type,
-       appointment_date AS "appointmentDate",
+       to_char(appointment_date, 'YYYY-MM-DD') AS "appointmentDate",
        appointment_time AS "appointmentTime",
        duration_minutes AS "durationMinutes",
        observations,
        status,
-       0 AS "conflictCount",
-       '[]'::json AS conflicts,
+       NULL::integer AS "conflictCount",
+       NULL::json AS conflicts,
        created_at AS "createdAt",
        updated_at AS "updatedAt"
      FROM appointments
@@ -5470,7 +5490,7 @@ router.get('/time-logs', asyncHandler(async (req, res) => {
        hours::float AS hours,
        description,
        billable,
-       'pending' AS "approvalStatus",
+       NULL::text AS "approvalStatus",
        NULL::uuid AS "approvedBy",
        NULL::timestamptz AS "approvedAt",
        created_at AS "createdAt",
@@ -7689,15 +7709,15 @@ router.post('/operational-playbooks/:id/run', asyncHandler(async (req, res) => {
   res.status(201).json(run.rows[0]);
 }));
 
-router.get('/organizations/:id/notifications', asyncHandler(async (req, res) => {
+router.get('/organizations/:id/notifications', notificationAccess('id'), asyncHandler(async (req, res) => {
   const rows = await listRows(
     `SELECT id, user_id AS "userId", company_id AS "companyId", organization_id AS "organizationId",
             type, title, message, is_read AS "isRead", action_url AS "actionUrl", created_at AS "createdAt"
      FROM notifications
-     WHERE organization_id = $1
+     WHERE organization_id = $1 AND user_id = $2 AND ${notificationIdentitySql('notifications.organization_id','$2')}
      ORDER BY created_at DESC
      LIMIT 50`,
-    [req.params.id]
+    [req.params.id,(req as AuthenticatedRequest).user.id]
   );
   res.json(rows);
 }));
@@ -7718,23 +7738,25 @@ router.put('/organizations/:orgId/projects/:projectId/workspace-preferences', as
   res.json(getBody(req as AuthenticatedRequest));
 }));
 
-router.patch('/organizations/:orgId/notifications/:id/read', asyncHandler(async (req, res) => {
+router.patch('/organizations/:orgId/notifications/:id/read', notificationAccess('orgId'), asyncHandler(async (req, res) => {
   const { rows } = await query(
     `UPDATE notifications
      SET is_read = true
-     WHERE id = $1 AND organization_id = $2
-     RETURNING id, is_read AS "isRead"`,
-    [req.params.id, req.params.orgId]
+     WHERE id = $1 AND organization_id = $2 AND user_id = $3 AND ${notificationIdentitySql('notifications.organization_id','$3')}
+     RETURNING id, user_id AS "userId", company_id AS "companyId", organization_id AS "organizationId",
+       type, title, message, is_read AS "isRead", action_url AS "actionUrl", created_at AS "createdAt"`,
+    [req.params.id, req.params.orgId, (req as AuthenticatedRequest).user.id]
   );
-  res.json(rows[0] || { id: req.params.id, isRead: true });
+  if (!rows[0]) {res.status(404).json({error:'Notificação não encontrada.'});return;}
+  res.json(rows[0]);
 }));
 
-router.patch('/organizations/:id/notifications/read-all', asyncHandler(async (req, res) => {
-  const result = await query('UPDATE notifications SET is_read = true WHERE organization_id = $1', [req.params.id]);
+router.patch('/organizations/:id/notifications/read-all', notificationAccess('id'), asyncHandler(async (req, res) => {
+  const result = await query(`UPDATE notifications SET is_read = true WHERE organization_id = $1 AND user_id = $2 AND is_read=false AND ${notificationIdentitySql('notifications.organization_id','$2')}`, [req.params.id,(req as AuthenticatedRequest).user.id]);
   res.json({ updated: result.rowCount || 0 });
 }));
 
-router.get('/visits', asyncHandler(async (req, res) => {
+router.get('/visits', visitManagementAccess('query'), asyncHandler(async (req, res) => {
   const organizationId = String(req.query.organizationId || req.organizationId || '');
   const rows = await listRows(
     `SELECT id, title, description, company_id AS "companyId", organization_id AS "organizationId",
@@ -7752,91 +7774,46 @@ router.get('/visits', asyncHandler(async (req, res) => {
   res.json(rows);
 }));
 
-router.post('/visits', asyncHandler(async (req, res) => {
-  const body = getBody(req as AuthenticatedRequest);
-  const organizationId = body.organizationId || req.organizationId;
-  if (!organizationId || !body.title || !body.clientName || !body.address || !body.scheduledDate) {
-    badRequest(res, 'organizationId, title, clientName, address e scheduledDate sao obrigatorios');
-    return;
-  }
-
-  const rows = await listRows(
-    `INSERT INTO visits (id, title, description, company_id, organization_id, project_id, client_name,
-                         client_contact, address, scheduled_date, duration, status, priority, assigned_to,
-                         created_by, notes, checklist, attachments, location, reminder_sent)
-     VALUES ($1, $2, $3, COALESCE($4, $5), $5, $6, $7, $8, $9, $10, COALESCE($11, 60),
-             COALESCE($12, 'scheduled'), COALESCE($13, 'medium'), $14, $15, $16,
-             COALESCE($17::jsonb, '[]'::jsonb), COALESCE($18::jsonb, '[]'::jsonb), $19::jsonb, false)
-     RETURNING id, title, description, company_id AS "companyId", organization_id AS "organizationId",
-               project_id AS "projectId", client_name AS "clientName", client_contact AS "clientContact",
-               address, scheduled_date AS "scheduledDate", duration, status, priority, assigned_to AS "assignedTo",
-               created_by AS "createdBy", notes, checklist, attachments, location, reminder_sent AS "reminderSent",
-               created_at AS "createdAt", updated_at AS "updatedAt"`,
-    [
-      randomUUID(),
-      body.title,
-      body.description || null,
-      body.companyId || null,
-      organizationId,
-      body.projectId || null,
-      body.clientName,
-      body.clientContact || null,
-      body.address,
-      body.scheduledDate,
-      body.duration || 60,
-      body.status || null,
-      body.priority || null,
-      body.assignedTo || null,
-      getUser(req as AuthenticatedRequest)?.id || null,
-      body.notes || null,
-      JSON.stringify(body.checklist || []),
-      JSON.stringify(body.attachments || []),
-      body.location ? JSON.stringify(body.location) : null,
-    ]
-  );
-
-  res.status(201).json(rows[0]);
+router.post('/visits', visitManagementAccess('body'), asyncHandler(async (_req, res) => {
+  res.status(503).json({success:false,code:'VISIT_CREATION_UNAVAILABLE',message:'Criação nesta central indisponível até validar empresa, projeto e responsável.'});
 }));
 
-router.patch('/visits/:id', asyncHandler(async (req, res) => {
-  const body = getBody(req as AuthenticatedRequest);
-  const { rows } = await query(
-    `UPDATE visits
-     SET title = COALESCE($1, title),
-         description = COALESCE($2, description),
-         client_name = COALESCE($3, client_name),
-         client_contact = COALESCE($4, client_contact),
-         address = COALESCE($5, address),
-         scheduled_date = COALESCE($6, scheduled_date),
-         duration = COALESCE($7, duration),
-         status = COALESCE($8, status),
-         priority = COALESCE($9, priority),
-         notes = COALESCE($10, notes),
-         updated_at = NOW()
-     WHERE id = $11
-     RETURNING id, title, description, company_id AS "companyId", organization_id AS "organizationId",
-               project_id AS "projectId", client_name AS "clientName", client_contact AS "clientContact",
-               address, scheduled_date AS "scheduledDate", duration, status, priority, notes,
-               created_at AS "createdAt", updated_at AS "updatedAt"`,
-    [
-      body.title || null,
-      body.description || null,
-      body.clientName || null,
-      body.clientContact || null,
-      body.address || null,
-      body.scheduledDate || null,
-      body.duration || null,
-      body.status || null,
-      body.priority || null,
-      body.notes || null,
-      req.params.id,
-    ]
-  );
-  res.json(rows[0] || { id: req.params.id });
+// Only status is supported here; changes and their audit record commit together.
+router.patch('/visits/:id', visitManagementAccess('visit'), asyncHandler(async (req, res) => {
+  const parsed=z.object({status:z.enum(['scheduled','confirmed','in_progress','completed','cancelled'])}).strict().safeParse(getBody(req as AuthenticatedRequest));
+  if (!parsed.success) {badRequest(res,'Informe somente um status de visita válido.');return;}
+  const actor=(req as AuthenticatedRequest).user;
+  const org=res.locals.visitOrganizationId as string;
+  const result=await transaction(async db=>{
+    const identity=(await db.query('SELECT role,is_active FROM users WHERE id=$1 FOR SHARE',[actor.id])).rows[0];
+    if (!identity || !identity.is_active || identity.role==='client_director') throw Object.assign(new Error('Sem acesso à visita.'),{status:403,code:'VISIT_FORBIDDEN'});
+    if (identity.role!=='admin_saas') {
+      const membership=(await db.query("SELECT role FROM organization_memberships WHERE organization_id=$1 AND user_id=$2 FOR SHARE",[org,actor.id])).rows[0];
+      if (!membership || !['admin','gestor'].includes(membership.role)) throw Object.assign(new Error('Sem acesso à visita.'),{status:403,code:'VISIT_FORBIDDEN'});
+    }
+    const existing=(await db.query('SELECT status,company_id FROM visits WHERE id=$1 AND organization_id=$2 FOR UPDATE',[req.params.id,org])).rows[0];
+    if (!existing) throw Object.assign(new Error('Visita não encontrada.'),{status:404,code:'NOT_FOUND'});
+    const rows=await db.query(`UPDATE visits SET status=$1, updated_at=CASE WHEN status<>$1 THEN NOW() ELSE updated_at END
+      WHERE id=$2 AND organization_id=$3
+      RETURNING id, title, description, company_id AS "companyId", organization_id AS "organizationId",
+        project_id AS "projectId", client_name AS "clientName", client_contact AS "clientContact",
+        address, scheduled_date AS "scheduledDate", duration, status, priority, assigned_to AS "assignedTo",
+        created_by AS "createdBy", notes, checklist, attachments, location, reminder_sent AS "reminderSent",
+        completed_at AS "completedAt", cancelled_at AS "cancelledAt", cancellation_reason AS "cancellationReason",
+        created_at AS "createdAt", updated_at AS "updatedAt"`,[parsed.data.status,req.params.id,org]);
+    if (existing.status!==parsed.data.status) {
+      await db.query(`INSERT INTO audit_logs(user_id,company_id,organization_id,action,resource,resource_id,details,ip_address,user_agent,timestamp)
+        VALUES($1,$2,$3,'visit.status_changed','visits',$4,$5::jsonb,$6,$7,NOW())`,
+        [actor.id,existing.company_id,org,req.params.id,JSON.stringify({from:existing.status,to:parsed.data.status}),req.ip||null,req.get('user-agent')||null]);
+    }
+    return rows.rows[0];
+  });
+  res.json(result);
 }));
 
-router.delete('/visits/:id', asyncHandler(async (req, res) => {
-  await query('DELETE FROM visits WHERE id = $1', [req.params.id]);
+router.delete('/visits/:id', visitManagementAccess('visit'), asyncHandler(async (req, res) => {
+  const deleted=await deleteVisitSafely(String(req.params.id),res.locals.visitOrganizationId,(req as AuthenticatedRequest).user.id,{ipAddress:req.ip,userAgent:req.get('user-agent')});
+  if (!deleted) {res.status(404).json({error:'Visita não encontrada.'});return;}
   res.json({ success: true });
 }));
 
@@ -8504,6 +8481,7 @@ router.post('/projects/:id/trainings', asyncHandler(async (req, res) => {
   const membership = await requireProjectWorkspacePermission(req as AuthenticatedRequest, res, String(req.params.id));
   if (!membership) return;
   if (!(await requirePhaseManagement(req as AuthenticatedRequest, res, String(req.params.id)))) return;
+  if (!z.iso.date().safeParse(body.trainingDate).success) { badRequest(res, 'Informe uma data válida para o treinamento (AAAA-MM-DD).'); return; }
   const { rows: projectRows } = await query(`SELECT p.organization_id, c.id AS portal_client_id FROM projects p
     LEFT JOIN clients c ON c.legacy_company_id = p.client_id AND c.organization_id = p.organization_id
     WHERE p.id = $1 LIMIT 1`, [req.params.id]);
@@ -8522,7 +8500,7 @@ router.post('/projects/:id/trainings', asyncHandler(async (req, res) => {
       body.projectPhaseId || null,
       body.consultantId || null,
       body.moduleName || 'Treinamento',
-      body.trainingDate || new Date().toISOString().slice(0, 10),
+      body.trainingDate,
       body.durationHours || 1,
       JSON.stringify(body.participants || []),
       body.materialUrl || null,

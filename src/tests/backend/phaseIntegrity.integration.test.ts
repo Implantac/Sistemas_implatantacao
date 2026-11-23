@@ -361,6 +361,315 @@ suite('phase integrity against PostgreSQL', () => {
     expect(check.status).toBe(503);expect(check.body.code).toBe('NOC_CHECK_UNAVAILABLE');
   });
 
+  it('isolates notifications by current recipient and organization across both APIs', async () => {
+    const mine=randomUUID(),mine2=randomUUID(),other=randomUUID(),foreignOrg=randomUUID(),foreignNote=randomUUID();
+    await pool.query("INSERT INTO organizations(id,name,slug) VALUES($1,'Outro tenant notificações',$1::uuid::text)",[foreignOrg]);
+    await pool.query("INSERT INTO notifications(id,organization_id,user_id,type,title,message,is_read) VALUES($1,$4,$5,'info','Minha A','A',false),($2,$4,$5,'info','Minha B','B',false),($3,$4,$6,'info','Privada gestor','C',false),($7,$8,$5,'info','Outro tenant','D',false)",[mine,mine2,other,org,consultant,manager,foreignNote,foreignOrg]);
+    const auth=(value:string)=>({Authorization:`Bearer ${value}`});
+    const base='/api/v1/notifications',platform=`/api/v1/platform/organizations/${org}/notifications`;
+    const generic=await request(app).get(base).set(auth(consultantToken));expect(generic.status).toBe(200);
+    expect(generic.body.data.map((n:any)=>n.id)).toEqual(expect.arrayContaining([mine,mine2]));
+    expect(generic.body.data.map((n:any)=>n.id)).not.toContain(other);
+    expect(generic.body.meta.total).toBe((await pool.query('SELECT count(*)::int AS n FROM notifications WHERE organization_id=$1 AND user_id=$2',[org,consultant])).rows[0].n);
+    const list=await request(app).get(platform).set(auth(consultantToken));expect(list.status).toBe(200);expect(list.body.map((n:any)=>n.id)).toEqual(expect.arrayContaining([mine,mine2]));expect(list.body.map((n:any)=>n.id)).not.toContain(other);
+    expect((await request(app).get(`${base}/${other}`).set(auth(consultantToken))).status).toBe(404);
+    expect((await request(app).delete(`${base}/${other}`).set(auth(consultantToken))).status).toBe(404);
+    expect((await request(app).patch(`${base}/${other}/read`).set(auth(consultantToken))).status).toBe(404);
+    expect((await request(app).patch(`${platform}/${other}/read`).set(auth(consultantToken))).status).toBe(404);
+    expect((await request(app).get(`/api/v1/platform/organizations/${foreignOrg}/notifications`).set(auth(consultantToken))).status).toBe(403);
+    expect((await request(app).post(base).set(auth(consultantToken)).send({userId:manager,companyId:company,title:'A',type:'info',message:'B'})).status).toBe(503);
+    const single=await request(app).patch(`${platform}/${mine}/read`).set(auth(consultantToken));expect(single.status).toBe(200);expect(single.body).toMatchObject({id:mine,title:'Minha A',isRead:true});
+    expect((await request(app).patch(`${platform}/read-all`).set(auth(consultantToken))).status).toBe(200);
+    expect((await pool.query('SELECT is_read FROM notifications WHERE id=$1',[other])).rows[0].is_read).toBe(false);
+    expect((await pool.query('SELECT is_read FROM notifications WHERE id=$1',[mine2])).rows[0].is_read).toBe(true);
+    await pool.query('UPDATE users SET is_active=false WHERE id=$1',[consultant]);
+    try {expect((await request(app).get(base).set(auth(consultantToken))).status).toBe(403);expect((await request(app).get(platform).set(auth(consultantToken))).status).toBe(403);}
+    finally {await pool.query('UPDATE users SET is_active=true WHERE id=$1',[consultant]);}
+    expect((await request(app).delete(`${base}/${mine}`).set(auth(consultantToken))).status).toBe(200);
+  });
+
+  it('preserves visit evidence and deletes eligible visits with transactional audit on both routes', async () => {
+    const clean=randomUUID(), withHistory=randomUUID(), withComments=randomUUID(), withFiles=randomUUID(), rollback=randomUUID(), genericClean=randomUUID();
+    for (const id of [clean,withHistory,withComments,withFiles,rollback,genericClean])
+      await pool.query("INSERT INTO visits(id,organization_id,company_id,project_id,title,client_name,address,scheduled_date,created_by,status) VALUES($1,$2,$3,$4,'Teste de exclusão','Cliente','Rua',NOW(),$5,'scheduled')",[id,org,company,project,manager]);
+    await pool.query("INSERT INTO visit_history(visit_id,user_id,action,description) VALUES($1,$2,'created','Criado')",[withHistory,manager]);
+    await pool.query("INSERT INTO visit_comments(visit_id,user_id,content) VALUES($1,$2,'Evidência')",[withComments,manager]);
+    await pool.query("UPDATE visits SET attachments=$1::jsonb WHERE id=$2",[JSON.stringify([{name:'comprovante'}]),withFiles]);
+    const platform=(id:string,auth=managerToken)=>request(app).delete(`/api/v1/platform/visits/${id}`).set('Authorization',`Bearer ${auth}`);
+    const generic=(id:string,auth=managerToken)=>request(app).delete(`/api/v1/visits/${id}`).set('Authorization',`Bearer ${auth}`);
+    for (const id of [withHistory,withComments,withFiles]) {
+      const a=await platform(id);expect(a.status).toBe(409);expect(a.body.code).toBe('VISIT_HISTORY_PRESERVED');
+      expect((await generic(id)).status).toBe(409);
+      expect((await pool.query('SELECT id FROM visits WHERE id=$1',[id])).rowCount).toBe(1);
+    }
+    expect((await platform(clean,consultantToken)).status).toBe(403);
+    await pool.query(`CREATE FUNCTION fixture_visit_delete_audit_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='visit.delete' THEN RAISE EXCEPTION 'audit failure'; END IF; RETURN NEW; END $$`);
+    await pool.query('CREATE TRIGGER fixture_visit_delete_audit_failure BEFORE INSERT ON audit_logs FOR EACH ROW EXECUTE FUNCTION fixture_visit_delete_audit_failure()');
+    try {
+      expect((await platform(rollback)).status).toBe(500);
+      expect((await pool.query('SELECT id FROM visits WHERE id=$1',[rollback])).rowCount).toBe(1);
+      expect((await pool.query("SELECT id FROM audit_logs WHERE resource='visits' AND resource_id=$1 AND action='visit.delete'",[rollback])).rowCount).toBe(0);
+    } finally {await pool.query('DROP TRIGGER fixture_visit_delete_audit_failure ON audit_logs');await pool.query('DROP FUNCTION fixture_visit_delete_audit_failure()');}
+    expect((await platform(clean)).status).toBe(200);expect((await generic(genericClean)).status).toBe(200);
+    for (const id of [clean,genericClean]) {
+      expect((await pool.query('SELECT id FROM visits WHERE id=$1',[id])).rowCount).toBe(0);
+      const audit=await pool.query("SELECT user_id,details FROM audit_logs WHERE resource='visits' AND resource_id=$1 AND action='visit.delete'",[id]);
+      expect(audit.rowCount).toBe(1);expect(audit.rows[0]).toMatchObject({user_id:manager,details:{status:'scheduled'}});
+    }
+    expect((await platform(clean)).status).toBe(404);
+  });
+
+  it('changes platform visit status with atomic audit, identity recheck and retry-safe no-op', async () => {
+    const visit=randomUUID();
+    await pool.query("INSERT INTO visits(id,organization_id,company_id,project_id,title,client_name,address,scheduled_date,created_by,assigned_to,status) VALUES($1,$2,$3,$4,'Visita auditada','Cliente','Rua',NOW(),$5,$6,'scheduled')",[visit,org,company,project,manager,consultant]);
+    const route=`/api/v1/platform/visits/${visit}`;
+    const change=(auth:string,data:any)=>request(app).patch(route).set('Authorization',`Bearer ${auth}`).send(data);
+    expect((await change(consultantToken,{status:'confirmed'})).status).toBe(403);
+    expect((await change(managerToken,{status:'errado'})).status).toBe(400);
+    expect((await change(managerToken,{status:'confirmed',title:'Alteração não suportada'})).status).toBe(400);
+    const both=await Promise.all([change(managerToken,{status:'confirmed'}),change(managerToken,{status:'confirmed'})]);
+    expect(both.map(x=>x.status)).toEqual([200,200]);
+    expect(both[0].body).toMatchObject({id:visit,status:'confirmed',assignedTo:consultant,projectId:project});
+    let records=await pool.query("SELECT action,details FROM audit_logs WHERE resource='visits' AND resource_id=$1",[visit]);
+    expect(records.rows).toHaveLength(1);expect(records.rows[0]).toMatchObject({action:'visit.status_changed',details:{from:'scheduled',to:'confirmed'}});
+    await pool.query(`CREATE FUNCTION fixture_visit_status_audit_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='visit.status_changed' THEN RAISE EXCEPTION 'audit failure'; END IF; RETURN NEW; END $$`);
+    await pool.query('CREATE TRIGGER fixture_visit_status_audit_failure BEFORE INSERT ON audit_logs FOR EACH ROW EXECUTE FUNCTION fixture_visit_status_audit_failure()');
+    try {
+      expect((await change(managerToken,{status:'in_progress'})).status).toBe(500);
+      expect((await pool.query('SELECT status FROM visits WHERE id=$1',[visit])).rows[0].status).toBe('confirmed');
+      records=await pool.query("SELECT action FROM audit_logs WHERE resource='visits' AND resource_id=$1",[visit]);expect(records.rows).toHaveLength(1);
+    } finally {await pool.query('DROP TRIGGER fixture_visit_status_audit_failure ON audit_logs');await pool.query('DROP FUNCTION fixture_visit_status_audit_failure()');}
+    expect((await change(managerToken,{status:'in_progress'})).status).toBe(200);
+    await pool.query("UPDATE organization_memberships SET role='consultor' WHERE organization_id=$1 AND user_id=$2",[org,manager]);
+    try {expect((await change(managerToken,{status:'completed'})).status).toBe(403);}
+    finally {await pool.query("UPDATE organization_memberships SET role='gestor' WHERE organization_id=$1 AND user_id=$2",[org,manager]);}
+  });
+
+  it('contains both legacy visit APIs and checks tenant references before generic writes', async () => {
+    const foreignOrg=randomUUID(),foreignCompany=randomUUID(),foreignProject=randomUUID(),foreignVisit=randomUUID();
+    await pool.query("INSERT INTO organizations(id,name,slug) VALUES($1,'Visitas externas',$1::uuid::text)",[foreignOrg]);
+    await pool.query("INSERT INTO companies(id,organization_id,name,fantasy_name,cnpj,email,phone) VALUES($1,$2,'Externa','Externa',$1::uuid::text,'f@example.test','0')",[foreignCompany,foreignOrg]);
+    await pool.query("INSERT INTO projects(id,organization_id,company_id,client_id,name,description,start_date,end_date) VALUES($1,$2,$3,$3,'Externo','',CURRENT_DATE,CURRENT_DATE)",[foreignProject,foreignOrg,foreignCompany]);
+    await pool.query("INSERT INTO visits(id,organization_id,company_id,title,client_name,address,scheduled_date,created_by) VALUES($1,$2,$3,'Visita externa','Externo','Rua',NOW(),$4)",[foreignVisit,foreignOrg,foreignCompany,user]);
+    const base='/api/v1/visits', platform='/api/v1/platform/visits';
+    const headers=(token:string)=>({Authorization:`Bearer ${token}`});
+    const payload={title:'Visita teste',clientName:'Cliente',address:'Rua teste',companyId:company,projectId:project,scheduledDate:'2026-11-17T09:00:00',assignedTo:consultant};
+    for (const auth of [consultantToken,developerToken,clientToken]) {
+      expect((await request(app).get(base).set(headers(auth))).status).toBe(403);
+      expect((await request(app).post(base).set(headers(auth)).send(payload)).status).toBe(403);
+      expect((await request(app).get(`${base}/${foreignVisit}/comments`).set(headers(auth))).status).toBe(403);
+      expect((await request(app).get(`${platform}?organizationId=${org}`).set(headers(auth))).status).toBe(403);
+      expect((await request(app).patch(`${platform}/${foreignVisit}`).set(headers(auth)).send({status:'completed'})).status).toBe(403);
+    }
+    expect((await request(app).get(`${platform}?organizationId=${foreignOrg}`).set(headers(managerToken))).status).toBe(403);
+    expect((await request(app).patch(`${platform}/${foreignVisit}`).set(headers(managerToken)).send({status:'completed'})).status).toBe(403);
+    expect((await request(app).delete(`${platform}/${foreignVisit}`).set(headers(managerToken))).status).toBe(403);
+    expect((await request(app).post(platform).set(headers(managerToken)).send({organizationId:org})).status).toBe(503);
+    expect((await request(app).post(base).set(headers(managerToken)).send({...payload,companyId:foreignCompany})).status).toBe(404);
+    expect((await request(app).post(base).set(headers(managerToken)).send({...payload,projectId:foreignProject})).status).toBe(404);
+    expect((await request(app).post(base).set(headers(managerToken)).send({...payload,assignedTo:outsider})).status).toBe(400);
+    const local=await request(app).post(base).set(headers(managerToken)).send(payload); expect(local.status).toBe(201);
+    expect((await request(app).put(`${base}/${local.body.data.id}`).set(headers(managerToken)).send({projectId:foreignProject})).status).toBe(409);
+    expect((await request(app).patch(`${platform}/${local.body.data.id}`).set(headers(managerToken)).send({status:'confirmed'})).status).toBe(200);
+    await pool.query("UPDATE organization_memberships SET role='consultor' WHERE organization_id=$1 AND user_id=$2",[org,manager]);
+    try { expect((await request(app).get(base).set(headers(managerToken))).status).toBe(403); expect((await request(app).get(`${platform}?organizationId=${org}`).set(headers(managerToken))).status).toBe(403); }
+    finally { await pool.query("UPDATE organization_memberships SET role='gestor' WHERE organization_id=$1 AND user_id=$2",[org,manager]); }
+    expect((await pool.query('SELECT title FROM visits WHERE id=$1',[foreignVisit])).rows[0].title).toBe('Visita externa');
+  });
+
+  it('explains that a pending phase must enter progress before completion', async () => {
+    const pending=randomUUID();
+    await pool.query("INSERT INTO project_phases(id,organization_id,project_id,name,phase_order,status) VALUES($1,$2,$3,'Fase pendente',2,'pending')",[pending,org,project]);
+    const response=await request(app).patch(`/api/v1/platform/project-phases/${pending}`).set('Authorization',`Bearer ${managerToken}`).send({status:'completed'});
+    expect(response.status).toBe(409);expect(response.body.message).toMatch(/primeiro coloque-a em andamento/);
+    expect((await pool.query('SELECT status FROM project_phases WHERE id=$1',[pending])).rows[0].status).toBe('pending');
+  });
+
+  it('contains legacy appointment and time-log access, unsafe writes and unverified insights', async () => {
+    const appt=randomUUID(), log=randomUUID();
+    await pool.query("INSERT INTO appointments(id,organization_id,project_id,consultant_id,type,appointment_date,appointment_time,duration_minutes,status) VALUES($1,$2,$3,$4,'treinamento','2027-02-01','10:00',60,'scheduled')",[appt,org,project,manager]);
+    await pool.query("INSERT INTO time_logs(id,organization_id,project_id,consultant_id,activity_type,work_date,hours,description) VALUES($1,$2,$3,$4,'implantacao','2027-02-01',1.5,'fixture')",[log,org,project,manager]);
+    const base='/api/v1/platform', auth=(v:string)=>({Authorization:`Bearer ${v}`});
+    const agenda=await request(app).get(`${base}/appointments?organizationId=${org}`).set(auth(managerToken));
+    expect(agenda.status).toBe(200);expect(agenda.body.find((x:any)=>x.id===appt)).toMatchObject({appointmentDate:'2027-02-01',conflictCount:null,conflicts:null});
+    const hours=await request(app).get(`${base}/time-logs?organizationId=${org}`).set(auth(managerToken));
+    expect(hours.status).toBe(200);expect(hours.body.find((x:any)=>x.id===log).approvalStatus).toBeNull();
+    for(const path of ['/appointments','/time-logs','/time-logs/insights']) expect((await request(app).get(`${base}${path}?organizationId=${org}`).set(auth(consultantToken))).status).toBe(403);
+    expect((await request(app).get(`${base}/time-logs/insights?organizationId=${org}`).set(auth(managerToken))).status).toBe(503);
+    for(const [method,path] of [['post','/appointments'],['patch',`/appointments/${appt}`],['delete',`/appointments/${appt}`],['post','/time-logs'],['patch',`/time-logs/${log}/approval`]] as const) {
+      const res=await request(app)[method](`${base}${path}`).set(auth(managerToken)).send({approvalStatus:'approved'});
+      expect(res.status).toBe(503);expect(res.body.code).toBe('OPERATIONS_WRITE_UNAVAILABLE');
+    }
+    expect((await pool.query('SELECT status FROM appointments WHERE id=$1',[appt])).rows[0].status).toBe('scheduled');
+    expect((await pool.query('SELECT hours FROM time_logs WHERE id=$1',[log])).rowCount).toBe(1);
+    await pool.query("UPDATE organization_memberships SET role='consultor' WHERE organization_id=$1 AND user_id=$2",[org,manager]);
+    try {expect((await request(app).get(`${base}/time-logs?organizationId=${org}`).set(auth(managerToken))).status).toBe(403);}
+    finally {await pool.query("UPDATE organization_memberships SET role='gestor' WHERE organization_id=$1 AND user_id=$2",[org,manager]);}
+  });
+
+  it('audits comment edits and safe deletion atomically while preserving replies and attachments', async () => {
+    const visit=randomUUID(), parent=randomUUID(), reply=randomUUID(), attachment=randomUUID(), editable=randomUUID(), rollback=randomUUID(), manager2=randomUUID();
+    await pool.query("INSERT INTO users(id,organization_id,name,email,role) VALUES($1,$2,'Outro gestor',$3,'project_manager')",[manager2,org,`${manager2}@example.test`]);
+    await pool.query("INSERT INTO organization_memberships(organization_id,user_id,role) VALUES($1,$2,'gestor')",[org,manager2]);
+    const {getJwtSecret}=await import('../../lib/authConfig');const otherToken=jwt.sign({id:manager2,role:'project_manager',organizationId:org,permissions:[]},getJwtSecret(),{algorithm:'HS256'});
+    await pool.query("INSERT INTO visits(id,organization_id,company_id,project_id,title,client_name,address,scheduled_date,created_by,status) VALUES($1,$2,$3,$4,'Comentários edição','Cliente','Rua',NOW(),$5,'scheduled')",[visit,org,company,project,manager]);
+    await pool.query("INSERT INTO visit_comments(id,visit_id,user_id,content) VALUES($1,$6,$7,'Pai'),($2,$6,$7,'Resposta'),($3,$6,$7,'Anexo'),($4,$6,$7,'Original'),($5,$6,$7,'Rollback')",[parent,reply,attachment,editable,rollback,visit,manager]);
+    await pool.query('UPDATE visit_comments SET parent_id=$1 WHERE id=$2',[parent,reply]);
+    await pool.query('UPDATE visit_comments SET attachments=$1::jsonb WHERE id=$2',[JSON.stringify([{name:'anexo'}]),attachment]);
+    const path=(id:string)=>`/api/v1/visits/${visit}/comments/${id}`;
+    const update=(id:string,token:string,content:string)=>request(app).put(path(id)).set('Authorization',`Bearer ${token}`).send({content});
+    const remove=(id:string,token=managerToken)=>request(app).delete(path(id)).set('Authorization',`Bearer ${token}`);
+    expect((await update(editable,consultantToken,'Negado')).status).toBe(403);
+    expect((await update(editable,otherToken,'Outro autor')).status).toBe(404);
+    expect((await remove(editable,otherToken)).status).toBe(404);
+    const parentResult=await remove(parent);expect(parentResult.status).toBe(409);expect(parentResult.body.code).toBe('VISIT_COMMENT_EVIDENCE_PRESERVED');
+    expect((await remove(attachment)).status).toBe(409);
+    expect((await pool.query('SELECT id FROM visit_comments WHERE id=$1',[reply])).rowCount).toBe(1);
+    const edited=await update(editable,managerToken,'Editado');expect(edited.status).toBe(200);expect(edited.body.data.content).toBe('Editado');expect(edited.body.data.isEdited).toBe(true);
+    const audit=await pool.query("SELECT details FROM audit_logs WHERE resource='visit' AND resource_id=$1 AND action='visit.comment_update'",[visit]);
+    expect(audit.rowCount).toBe(1);expect(audit.rows[0].details).toMatchObject({commentId:editable});expect(JSON.stringify(audit.rows)).not.toContain('Editado');
+    await pool.query(`CREATE FUNCTION fixture_visit_comment_mutation_audit_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action IN ('visit.comment_update','visit.comment_delete') THEN RAISE EXCEPTION 'audit failure'; END IF; RETURN NEW; END $$`);
+    await pool.query('CREATE TRIGGER fixture_visit_comment_mutation_audit_failure BEFORE INSERT ON audit_logs FOR EACH ROW EXECUTE FUNCTION fixture_visit_comment_mutation_audit_failure()');
+    try {
+      expect((await update(rollback,managerToken,'Falha auditoria')).status).toBe(500);expect((await remove(rollback)).status).toBe(500);
+      expect((await pool.query('SELECT content FROM visit_comments WHERE id=$1',[rollback])).rows[0].content).toBe('Rollback');
+    } finally {await pool.query('DROP TRIGGER fixture_visit_comment_mutation_audit_failure ON audit_logs');await pool.query('DROP FUNCTION fixture_visit_comment_mutation_audit_failure()');}
+    await pool.query(`CREATE FUNCTION fixture_visit_comment_mutation_history_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action IN ('comment_updated','comment_deleted') THEN RAISE EXCEPTION 'history failure'; END IF; RETURN NEW; END $$`);
+    await pool.query('CREATE TRIGGER fixture_visit_comment_mutation_history_failure BEFORE INSERT ON visit_history FOR EACH ROW EXECUTE FUNCTION fixture_visit_comment_mutation_history_failure()');
+    try {
+      expect((await update(rollback,managerToken,'Falha histórico')).status).toBe(500);expect((await remove(rollback)).status).toBe(500);
+      expect((await pool.query('SELECT content FROM visit_comments WHERE id=$1',[rollback])).rows[0].content).toBe('Rollback');
+      expect((await pool.query("SELECT id FROM audit_logs WHERE resource='visit' AND resource_id=$1 AND action='visit.comment_delete'",[visit])).rowCount).toBe(0);
+    } finally {await pool.query('DROP TRIGGER fixture_visit_comment_mutation_history_failure ON visit_history');await pool.query('DROP FUNCTION fixture_visit_comment_mutation_history_failure()');}
+    expect((await remove(editable)).status).toBe(200);expect((await pool.query('SELECT id FROM visit_comments WHERE id=$1',[editable])).rowCount).toBe(0);
+    expect((await pool.query("SELECT id FROM visit_history WHERE visit_id=$1 AND action='comment_deleted'",[visit])).rowCount).toBe(1);
+    const {VisitService}=await import('../../services/VisitService');
+    await pool.query("UPDATE organization_memberships SET role='consultor' WHERE organization_id=$1 AND user_id=$2",[org,manager]);
+    try {await expect(new VisitService().deleteComment(visit,rollback,org,manager)).rejects.toMatchObject({status:403,code:'VISIT_FORBIDDEN'});}
+    finally {await pool.query("UPDATE organization_memberships SET role='gestor' WHERE organization_id=$1 AND user_id=$2",[org,manager]);}
+  });
+
+  it('rejects unverified comment attachments without writing while preserving legacy data', async () => {
+    const visit=randomUUID(), legacy=randomUUID();
+    await pool.query("INSERT INTO visits(id,organization_id,company_id,project_id,title,client_name,address,scheduled_date,created_by,status) VALUES($1,$2,$3,$4,'Anexos','Cliente','Rua',NOW(),$5,'scheduled')",[visit,org,company,project,manager]);
+    const attachments=[{id:randomUUID(),name:'externo',url:'https://example.invalid/documento'}];
+    await pool.query("INSERT INTO visit_comments(id,visit_id,user_id,content,attachments) VALUES($1,$2,$3,'Legado',$4::jsonb)",[legacy,visit,manager,JSON.stringify(attachments)]);
+    const add=(payload:any)=>request(app).post(`/api/v1/visits/${visit}/comments`).set('Authorization',`Bearer ${managerToken}`).send(payload);
+    const blocked=await add({content:'Não gravar',attachments});
+    expect(blocked.status).toBe(503);expect(blocked.body.code).toBe('VISIT_COMMENT_ATTACHMENTS_UNAVAILABLE');
+    expect((await pool.query("SELECT id FROM visit_comments WHERE visit_id=$1 AND content='Não gravar'",[visit])).rowCount).toBe(0);
+    expect((await pool.query("SELECT id FROM audit_logs WHERE resource='visit' AND resource_id=$1 AND action='visit.comment_create'",[visit])).rowCount).toBe(0);
+    expect((await pool.query("SELECT id FROM visit_history WHERE visit_id=$1 AND action='comment_added'",[visit])).rowCount).toBe(0);
+    expect((await add({content:'Sem anexos',attachments:[]})).status).toBe(201);
+    const listed=await request(app).get(`/api/v1/visits/${visit}/comments`).set('Authorization',`Bearer ${managerToken}`);
+    expect(listed.status).toBe(200);expect(listed.body.data.find((x:any)=>x.id===legacy).attachments).toEqual(attachments);
+    const {VisitService}=await import('../../services/VisitService');
+    await expect(new VisitService().createComment(visit,{content:'Interno',attachments} as any,org,manager)).rejects.toMatchObject({status:503,code:'VISIT_COMMENT_ATTACHMENTS_UNAVAILABLE'});
+    expect((await pool.query('SELECT attachments FROM visit_comments WHERE id=$1',[legacy])).rows[0].attachments).toEqual(attachments);
+  });
+
+  it('creates visit comments, history and audit atomically with current membership and tenant mentions', async () => {
+    const visit=randomUUID(),otherVisit=randomUUID(),foreignOrg=randomUUID(),foreignUser=randomUUID();
+    for (const id of [visit,otherVisit]) await pool.query("INSERT INTO visits(id,organization_id,company_id,project_id,title,client_name,address,scheduled_date,created_by,status) VALUES($1,$2,$3,$4,'Comentários','Cliente','Rua',NOW(),$5,'scheduled')",[id,org,company,project,manager]);
+    await pool.query("INSERT INTO organizations(id,name,slug) VALUES($1,'Menção externa',$1::uuid::text)",[foreignOrg]);
+    await pool.query("INSERT INTO users(id,organization_id,name,email,role) VALUES($1,$2,'Externo',$3,'consultant')",[foreignUser,foreignOrg,`${foreignUser}@example.test`]);
+    await pool.query("INSERT INTO organization_memberships(organization_id,user_id,role) VALUES($1,$2,'consultor')",[foreignOrg,foreignUser]);
+    const add=(token:string,id:string,data:any)=>request(app).post(`/api/v1/visits/${id}/comments`).set('Authorization',`Bearer ${token}`).send(data);
+    expect((await add(consultantToken,visit,{content:'Negado'})).status).toBe(403);
+    const invalid=await add(managerToken,visit,{content:'Externo',mentions:[foreignUser]});expect(invalid.status).toBe(400);expect(invalid.body.code).toBe('VISIT_COMMENT_MENTION_INVALID');
+    const base=await add(managerToken,visit,{content:'Comentário da gestão',mentions:[consultant]});expect(base.status).toBe(201);const parent=base.body.data.id;
+    const reply=await add(managerToken,visit,{content:'Resposta',parentId:parent});expect(reply.status).toBe(201);expect(reply.body.data.parentId).toBe(parent);
+    expect((await add(managerToken,otherVisit,{content:'Pai incorreto',parentId:parent})).status).toBe(404);
+    const audit=await pool.query("SELECT details FROM audit_logs WHERE organization_id=$1 AND resource='visit' AND resource_id=$2 AND action='visit.comment_create' ORDER BY timestamp",[org,visit]);
+    expect(audit.rowCount).toBe(2);expect(audit.rows[0].details).toMatchObject({commentId:parent,parentId:null});expect(JSON.stringify(audit.rows)).not.toContain('Comentário da gestão');
+    expect((await pool.query("SELECT id FROM visit_history WHERE visit_id=$1 AND action='comment_added'",[visit])).rowCount).toBe(2);
+    await pool.query(`CREATE FUNCTION fixture_visit_comment_audit_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='visit.comment_create' THEN RAISE EXCEPTION 'audit failure'; END IF; RETURN NEW; END $$`);
+    await pool.query('CREATE TRIGGER fixture_visit_comment_audit_failure BEFORE INSERT ON audit_logs FOR EACH ROW EXECUTE FUNCTION fixture_visit_comment_audit_failure()');
+    try {expect((await add(managerToken,visit,{content:'Falha auditoria comentário'})).status).toBe(500);expect((await pool.query("SELECT id FROM visit_comments WHERE visit_id=$1 AND content='Falha auditoria comentário'",[visit])).rowCount).toBe(0);}
+    finally {await pool.query('DROP TRIGGER fixture_visit_comment_audit_failure ON audit_logs');await pool.query('DROP FUNCTION fixture_visit_comment_audit_failure()');}
+    await pool.query(`CREATE FUNCTION fixture_visit_comment_history_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='comment_added' THEN RAISE EXCEPTION 'history failure'; END IF; RETURN NEW; END $$`);
+    await pool.query('CREATE TRIGGER fixture_visit_comment_history_failure BEFORE INSERT ON visit_history FOR EACH ROW EXECUTE FUNCTION fixture_visit_comment_history_failure()');
+    try {
+      expect((await add(managerToken,visit,{content:'Falha histórico comentário'})).status).toBe(500);
+      expect((await pool.query("SELECT id FROM visit_comments WHERE visit_id=$1 AND content='Falha histórico comentário'",[visit])).rowCount).toBe(0);
+      expect((await pool.query("SELECT id FROM audit_logs WHERE organization_id=$1 AND resource='visit' AND resource_id=$2 AND action='visit.comment_create'",[org,visit])).rowCount).toBe(2);
+    } finally {await pool.query('DROP TRIGGER fixture_visit_comment_history_failure ON visit_history');await pool.query('DROP FUNCTION fixture_visit_comment_history_failure()');}
+    const {VisitService}=await import('../../services/VisitService');
+    await pool.query("UPDATE organization_memberships SET role='consultor' WHERE organization_id=$1 AND user_id=$2",[org,manager]);
+    try {await expect(new VisitService().createComment(visit,{content:'Vínculo rebaixado'},org,manager)).rejects.toMatchObject({status:403,code:'VISIT_FORBIDDEN'});}
+    finally {await pool.query("UPDATE organization_memberships SET role='gestor' WHERE organization_id=$1 AND user_id=$2",[org,manager]);}
+  });
+
+  it('updates generic visits with atomic audit and history and locks current permissions', async () => {
+    const id=randomUUID();
+    await pool.query("INSERT INTO visits(id,organization_id,company_id,project_id,title,client_name,address,scheduled_date,created_by,assigned_to,status) VALUES($1,$2,$3,$4,'Antes edição','Cliente','Rua',NOW(),$5,$6,'scheduled')",[id,org,company,project,manager,consultant]);
+    const change=(auth:string,payload:any)=>request(app).put(`/api/v1/visits/${id}`).set('Authorization',`Bearer ${auth}`).send(payload);
+    expect((await change(consultantToken,{title:'Negado'})).status).toBe(403);
+    expect((await change(managerToken,{assignedTo:outsider})).status).toBe(400);
+    const changed=await change(managerToken,{title:'Depois edição',assignedTo:consultant});expect(changed.status).toBe(200);expect(changed.body.data.title).toBe('Depois edição');
+    const events=await pool.query("SELECT id FROM audit_logs WHERE action='visit.update' AND resource='visit' AND resource_id=$1",[id]);expect(events.rowCount).toBe(1);
+    const history=await pool.query("SELECT old_value,new_value FROM visit_history WHERE action='updated' AND visit_id=$1",[id]);expect(history.rowCount).toBe(1);
+    expect(JSON.parse(history.rows[0].old_value).title).toBe('Antes edição');expect(JSON.parse(history.rows[0].new_value).title).toBe('Depois edição');
+    await pool.query(`CREATE FUNCTION fixture_visit_update_audit_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='visit.update' THEN RAISE EXCEPTION 'audit failure'; END IF; RETURN NEW; END $$`);
+    await pool.query('CREATE TRIGGER fixture_visit_update_audit_failure BEFORE INSERT ON audit_logs FOR EACH ROW EXECUTE FUNCTION fixture_visit_update_audit_failure()');
+    try { expect((await change(managerToken,{title:'Falha auditoria edição'})).status).toBe(500);expect((await pool.query('SELECT title FROM visits WHERE id=$1',[id])).rows[0].title).toBe('Depois edição'); }
+    finally { await pool.query('DROP TRIGGER fixture_visit_update_audit_failure ON audit_logs');await pool.query('DROP FUNCTION fixture_visit_update_audit_failure()'); }
+    await pool.query(`CREATE FUNCTION fixture_visit_update_history_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='updated' THEN RAISE EXCEPTION 'history failure'; END IF; RETURN NEW; END $$`);
+    await pool.query('CREATE TRIGGER fixture_visit_update_history_failure BEFORE INSERT ON visit_history FOR EACH ROW EXECUTE FUNCTION fixture_visit_update_history_failure()');
+    try {
+      expect((await change(managerToken,{title:'Falha histórico edição'})).status).toBe(500);
+      expect((await pool.query('SELECT title FROM visits WHERE id=$1',[id])).rows[0].title).toBe('Depois edição');
+      expect((await pool.query("SELECT id FROM audit_logs WHERE action='visit.update' AND resource_id=$1",[id])).rowCount).toBe(1);
+    } finally {await pool.query('DROP TRIGGER fixture_visit_update_history_failure ON visit_history');await pool.query('DROP FUNCTION fixture_visit_update_history_failure()');}
+    const {VisitService}=await import('../../services/VisitService');
+    await pool.query("UPDATE organization_memberships SET role='consultor' WHERE organization_id=$1 AND user_id=$2",[org,manager]);
+    try {await expect(new VisitService().update(id,{title:'Sem gestão'},org,manager)).rejects.toMatchObject({status:403,code:'VISIT_FORBIDDEN'});}
+    finally {await pool.query("UPDATE organization_memberships SET role='gestor' WHERE organization_id=$1 AND user_id=$2",[org,manager]);}
+    await pool.query('DELETE FROM project_memberships WHERE organization_id=$1 AND project_id=$2 AND user_id=$3',[org,project,consultant]);
+    try {await expect(new VisitService().update(id,{assignedTo:consultant},org,manager)).rejects.toMatchObject({status:400,code:'VISIT_ASSIGNEE_INVALID'});}
+    finally {await pool.query('INSERT INTO project_memberships(organization_id,project_id,user_id) VALUES($1,$2,$3)',[org,project,consultant]);}
+  });
+
+  it('creates visits, history and audit atomically and rechecks identity and assignment', async () => {
+    const url='/api/v1/visits';
+    const make=(title:string)=>request(app).post(url).set('Authorization',`Bearer ${managerToken}`).send({title,companyId:company,projectId:project,clientName:'Cliente',address:'Rua',scheduledDate:'2026-11-17T09:00:00',assignedTo:consultant});
+    const created=await make('Criação transacional');expect(created.status).toBe(201);const id=created.body.data.id;
+    expect((await pool.query("SELECT id FROM audit_logs WHERE resource='visit' AND action='visit.create' AND resource_id=$1",[id])).rowCount).toBe(1);
+    expect((await pool.query("SELECT id FROM visit_history WHERE visit_id=$1 AND action='created'",[id])).rowCount).toBe(1);
+    await pool.query(`CREATE FUNCTION fixture_visit_create_audit_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='visit.create' THEN RAISE EXCEPTION 'audit failure'; END IF; RETURN NEW; END $$`);
+    await pool.query('CREATE TRIGGER fixture_visit_create_audit_failure BEFORE INSERT ON audit_logs FOR EACH ROW EXECUTE FUNCTION fixture_visit_create_audit_failure()');
+    try { expect((await make('Rollback de auditoria visita')).status).toBe(500); expect((await pool.query("SELECT id FROM visits WHERE organization_id=$1 AND title='Rollback de auditoria visita'",[org])).rowCount).toBe(0); }
+    finally { await pool.query('DROP TRIGGER fixture_visit_create_audit_failure ON audit_logs');await pool.query('DROP FUNCTION fixture_visit_create_audit_failure()'); }
+    await pool.query(`CREATE FUNCTION fixture_visit_create_history_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='created' THEN RAISE EXCEPTION 'history failure'; END IF; RETURN NEW; END $$`);
+    await pool.query('CREATE TRIGGER fixture_visit_create_history_failure BEFORE INSERT ON visit_history FOR EACH ROW EXECUTE FUNCTION fixture_visit_create_history_failure()');
+    try {
+      expect((await make('Rollback de histórico visita')).status).toBe(500);
+      expect((await pool.query("SELECT id FROM visits WHERE organization_id=$1 AND title='Rollback de histórico visita'",[org])).rowCount).toBe(0);
+      expect((await pool.query("SELECT id FROM audit_logs WHERE action='visit.create' AND details->>'title'='Rollback de histórico visita' AND organization_id=$1",[org])).rowCount).toBe(0);
+    } finally {await pool.query('DROP TRIGGER fixture_visit_create_history_failure ON visit_history');await pool.query('DROP FUNCTION fixture_visit_create_history_failure()');}
+    const {VisitService}=await import('../../services/VisitService');
+    await pool.query("UPDATE organization_memberships SET role='consultor' WHERE organization_id=$1 AND user_id=$2",[org,manager]);
+    try {await expect(new VisitService().create({title:'Revogado',companyId:company,projectId:project,scheduledDate:'2026-11-17T09:00:00'},org,manager)).rejects.toMatchObject({status:403,code:'VISIT_FORBIDDEN'});}
+    finally {await pool.query("UPDATE organization_memberships SET role='gestor' WHERE organization_id=$1 AND user_id=$2",[org,manager]);}
+    const lockingClient=await pool.connect();
+    try {
+      await lockingClient.query('BEGIN');
+      await lockingClient.query("UPDATE organization_memberships SET role='consultor' WHERE organization_id=$1 AND user_id=$2",[org,manager]);
+      const attempt=new VisitService().create({title:'Revogação concorrente',companyId:company,projectId:project,scheduledDate:'2026-11-17T09:00:00'},org,manager)
+        .then(()=>({status:200})).catch((err:any)=>({status:err.status,code:err.code}));
+      await new Promise(resolve=>setTimeout(resolve,100));
+      await lockingClient.query('COMMIT');
+      expect(await attempt).toMatchObject({status:403,code:'VISIT_FORBIDDEN'});
+      expect((await pool.query("SELECT id FROM visits WHERE organization_id=$1 AND title='Revogação concorrente'",[org])).rowCount).toBe(0);
+    } finally {
+      await lockingClient.query('ROLLBACK').catch(()=>{});lockingClient.release();
+      await pool.query("UPDATE organization_memberships SET role='gestor' WHERE organization_id=$1 AND user_id=$2",[org,manager]);
+    }
+    await pool.query('DELETE FROM project_memberships WHERE organization_id=$1 AND project_id=$2 AND user_id=$3',[org,project,consultant]);
+    try {await expect(new VisitService().create({title:'Sem atribuição',companyId:company,projectId:project,scheduledDate:'2026-11-17T09:00:00',assignedTo:consultant},org,manager)).rejects.toMatchObject({status:400,code:'VISIT_ASSIGNEE_INVALID'});}
+    finally {await pool.query('INSERT INTO project_memberships(organization_id,project_id,user_id) VALUES($1,$2,$3)',[org,project,consultant]);}
+  });
+
   it('creates a scheduled visit using the authenticated creator and assigned user id', async () => {
     const res=await request(app).post('/api/v1/visits').set('Authorization',`Bearer ${managerToken}`).send({
       title:'Visita treinamento',companyId:company,projectId:project,clientName:'Fixture',address:'Rua teste',scheduledDate:'2026-11-17T09:00:00',duration:60,assignedTo:consultant,createdBy:outsider
@@ -466,6 +775,19 @@ suite('phase integrity against PostgreSQL', () => {
     expect((await request(app).put(`${base}/${standalone}`).set('Authorization',auth(consultantToken)).send({projectId:null})).status).toBe(200);
     expect((await request(app).delete(`${base}/${hidden}`).set('Authorization',auth(managerToken))).status).toBe(200);
     expect((await request(app).get(base).query({projectId:'invalid'}).set('Authorization',auth(managerToken))).status).toBe(400);
+  });
+
+  it('requires a real explicit date when creating training from the project', async () => {
+    const endpoint=`/api/v1/platform/projects/${project}/trainings`;
+    const send=(date:unknown)=>request(app).post(endpoint).set('Authorization',`Bearer ${managerToken}`).send({moduleName:'Sem data implícita',projectPhaseId:phase,...(date===undefined?{}:{trainingDate:date})});
+    for (const value of [undefined, null, '', '2027-02-30', '2027-1-02', '2027-01-02T00:00:00Z']) {
+      const response=await send(value);expect(response.status).toBe(400);
+    }
+    expect((await pool.query("SELECT id FROM trainings WHERE project_id=$1 AND module_name='Sem data implícita'",[project])).rowCount).toBe(0);
+    const valid=await send('2027-02-01');expect(valid.status).toBe(201);
+    const persisted=await pool.query("SELECT training_date::text AS training_date FROM trainings WHERE project_id=$1 AND module_name='Sem data implícita'",[project]);
+    expect(persisted.rows).toEqual([{training_date:'2027-02-01'}]);
+    expect((await pool.query('SELECT id FROM appointments WHERE project_id=$1',[project])).rowCount).toBe(0);
   });
 
   it('exposes a useful conflict through the API and creates project training', async () => {

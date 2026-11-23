@@ -323,7 +323,7 @@ const serializeTrainingModuleToApi = (module: Partial<TrainingModule>) => ({
   createVisit: module.createVisit ?? false
 });
 
-const DEFAULT_API_BASE_URL = 'http://localhost:3001/api/v1';
+const DEFAULT_API_BASE_URL = '/api/v1';
 const API_BASE_URL = ((import.meta as any).env?.VITE_API_BASE_URL || DEFAULT_API_BASE_URL)
   .replace(/\/+$/, '');
 
@@ -802,12 +802,11 @@ export const api = {
   auditLogs: {
     async getAll(): Promise<AuditLog[]> {
       const response = await apiFetch('/api/audit-logs');
-      if (!response.ok) {
-        console.warn('Audit logs endpoint not available, returning empty array');
-        return [];
-      }
+      if (!response.ok) throw new Error('Não foi possível consultar auditoria.');
       const result = await response.json();
-      return result.data || result || [];
+      const data = result?.data ?? result;
+      if (!Array.isArray(data)) throw new Error('Resposta de auditoria inválida.');
+      return data;
     },
 
     async getByCompany(companyId: string, limit: number = 100): Promise<AuditLog[]> {
@@ -1241,10 +1240,17 @@ export const api = {
     },
 
     async deleteVisit(visitId: string): Promise<void> {
-      const response = await apiFetch(`/api/platform/visits/${visitId}`, {
-        method: 'DELETE',
-      });
-      if (!response.ok) throw new Error('Failed to delete platform visit');
+      let response: Response;
+      try {
+        response = await apiFetch(`/api/platform/visits/${visitId}`, { method: 'DELETE' });
+      } catch {
+        throw new Error('Não foi possível confirmar a exclusão. Recarregue a agenda antes de tentar novamente.');
+      }
+      if (!response.ok) {
+        const result = await response.json().catch(() => null);
+        if (result?.code === 'VISIT_HISTORY_PRESERVED') throw new Error('Esta visita possui histórico, comentários ou anexos e não pode ser excluída.');
+        throw new Error('Não foi possível confirmar a exclusão. Recarregue a agenda antes de tentar novamente.');
+      }
     },
 
     async getDocuments(organizationId: string): Promise<ProjectDocument[]> {
@@ -2209,7 +2215,7 @@ export const api = {
       payload: {
         moduleName: string;
         projectPhaseId?: string | null;
-        trainingDate?: string;
+        trainingDate: string;
         durationHours?: number;
         participants?: string[];
         consultantId?: string | null;

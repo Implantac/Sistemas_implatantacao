@@ -48,28 +48,20 @@ describe('Visits auth and tenant hardening', () => {
 
   it('POST /api/visits forces createdBy and organizationId from authenticated token', async () => {
     const authUserId = '33333333-3333-4333-8333-333333333333';
-    const token = makeToken(authUserId, 'consultant');
+    const token = makeToken(authUserId, 'project_manager');
 
     const querySpy = vi.spyOn(dbLib, 'query');
     querySpy
-      // 1) VisitRepository.create -> INSERT INTO visits
-      .mockResolvedValueOnce({
-        rows: [{
-          id: 'visit-1',
-          title: 'Visita Teste',
-          company_id: COMPANY_ID,
-          organization_id: ORG_ID,
-          created_by: authUserId,
-        }]
-      } as any)
-      // 2) AuditLogRepository.create -> INSERT INTO audit_logs
-      .mockResolvedValueOnce({
-        rows: [{ id: 'audit-1' }]
-      } as any)
-      // 3) VisitRepository.addHistory -> INSERT INTO visit_history
-      .mockResolvedValueOnce({
-        rows: []
-      } as any);
+      .mockResolvedValueOnce({ rows: [{ allowed: 1 }] } as any)
+      .mockResolvedValueOnce({ rows: [{ id: COMPANY_ID }] } as any);
+    const clientQuery=vi.fn()
+      .mockResolvedValueOnce({ rows:[{id:authUserId,role:'project_manager',is_active:true}] })
+      .mockResolvedValueOnce({ rows:[{user_id:authUserId,role:'gestor'}] })
+      .mockResolvedValueOnce({ rows:[{id:COMPANY_ID}] })
+      .mockResolvedValueOnce({ rows:[{id:'visit-1',title:'Visita Teste',company_id:COMPANY_ID,organization_id:ORG_ID,created_by:authUserId}] })
+      .mockResolvedValueOnce({ rows:[{id:'audit-1'}] })
+      .mockResolvedValueOnce({ rows:[] });
+    vi.spyOn(dbLib,'transaction').mockImplementation(async (callback:any)=>callback({query:clientQuery}));
 
 
     const res = await request(app)
@@ -90,7 +82,7 @@ describe('Visits auth and tenant hardening', () => {
     expect(res.body.data.created_by).toBe(authUserId);
     expect(res.body.data.organization_id).toBe(ORG_ID);
 
-    const insertCall = querySpy.mock.calls.find(
+    const insertCall = clientQuery.mock.calls.find(
       (call) => typeof call[0] === 'string' && call[0].includes('INSERT INTO visits')
     );
     expect(insertCall).toBeTruthy();

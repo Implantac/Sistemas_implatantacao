@@ -307,3 +307,158 @@ A revisão encontrou dados consolidados sem escopo seguro por projeto: além de 
 A interface deixa de solicitar o painel e de mostrar o botão 360 aos perfis globais não gerenciais, exibindo explicação; o backend é a autoridade, pois papel global e membership podem divergir. Foram verificados gestor, consultor, desenvolvedor, cliente, isolamento entre organizações e rebaixamento de membership. Testes: integração 52/52 em clone descartável, UI 2/2, suíte padrão 132 aprovados/55 ignorados, build e typechecks aprovados. Nenhuma migração foi necessária.
 
 Pendências: criar política explícita para dados de cliente, ações sem projeto e papel pós-venda, então implementar respostas seguras por atribuição antes de restaurar acesso. A consulta de autorização é prévia à leitura e não garante revogação concorrente atômica; outras APIs, inclusive CRUD geral de clientes, não foram integralmente auditadas. As fórmulas de saúde continuam estimativas e não validação clínica/comercial. Esta rodada foi testada localmente, sem implantação externa; publicação no GitHub não equivale a implantação.
+
+## Contenção provisória — APIs de visitas
+
+A revisão identificou que as rotas legadas `/api/v1/platform/visits/:id` atualizavam e excluíam visitas por ID sem restringir a organização, e que as duas famílias de rotas não aplicavam a atribuição por projeto. Foram adicionadas verificações de identidade ativa e membership atual de admin/gestor em ambas; administradores SaaS ativos mantêm acesso administrativo. Consultores, desenvolvimento, clientes, pós-venda e demais perfis ficam temporariamente sem acesso a essas APIs, mesmo em projetos atribuídos. A atualização/exclusão da plataforma agora também filtra organização na própria operação.
+
+A criação pela central de visitas foi desativada com 503 e mensagem na interface: o endpoint anterior não validava as referências e ignorava o identificador de responsável enviado pela tela. Na API genérica, criação/edição gerencial agora verificam empresa e projeto na organização e elegibilidade do responsável por membership e atribuição; alteração de projeto/empresa de visita existente retorna 409, pois o repositório não a suportava. O fluxo genérico continua utilizável por gestão, sujeito às limitações abaixo. A tela avisa os perfis restritos e desabilita criação na central. O controle de exibição usa papel global e pode divergir do vínculo; o backend é a autoridade.
+
+Validação local: 53/53 integração em clone PostgreSQL, incluindo acesso de perfis, isolamento entre organizações, rebaixamento de vínculo, referências e criação central bloqueada; UI 2/2; suíte padrão 134 aprovados/56 ignorados; build e typechecks aprovados. O clone foi descartado. Sem migração, publicação GitHub ou implantação nesta rodada.
+
+Limitações: guardas e verificação de referências antecedem as operações, não sendo atômicas contra revogação ou alteração concorrente; não há FKs compostas que garantam o relacionamento de tenant; registros legados não foram corrigidos. Histórico/auditoria e operação ainda não são uma transação; uma falha pode gerar resultado parcial ou incerto. Comentários/menções e rotas de outras áreas exigem revisão. DataContext ainda converte erros de carregamento de visitas em lista vazia; outras telas podem não distinguir erro de ausência de dados. Próximo passo: redesenhar escopo e autorização por projeto, cliente e responsável, corrigir persistência e auditoria transacionais, e validar a experiência de criação antes de restaurar acesso ou central de cadastro.
+
+## Isolamento de notificações por destinatário
+
+A revisão identificou que endpoints da plataforma liam e marcavam como lidas notificações de toda a organização, e que a API genérica permitia ler/excluir a notificação de outro usuário pelo ID. As duas famílias agora exigem identidade ativa e vínculo atual com a organização (ou admin SaaS ativo) e filtram leitura, contagem, marcação individual/em lote e exclusão pelo próprio destinatário. A identidade também é verificada no SQL de cada operação; o retorno da marcação individual preserva título e demais campos, e IDs inacessíveis recebem 404. Testes incluem outro usuário, outra organização, usuário inativo e totais.
+
+A criação direta pela API genérica retorna 503 provisoriamente: ainda não existe política segura de criação e validação de destinatário. Produtores internos não foram substituídos nem auditados integralmente; a mudança pode desativar funcionalidades que dependiam do POST direto. O frontend deixou de fabricar notificação local quando a gravação falha; o cabeçalho distingue falha de caixa vazia e ignora respostas atrasadas da organização anterior. A criação direta ainda não oferece aviso específico ao usuário no fluxo legado.
+
+Validação local: 54/54 integração PostgreSQL em clone, incluindo operações cruzadas; UI 2/2 (falha e troca de organização); suíte padrão 136 aprovados/57 ignorados; build e typechecks aprovados. Nenhuma migração ou implantação e nenhuma publicação no GitHub nesta rodada. A verificação SQL usa o snapshot de cada comando: não é uma garantia de serialização estrita com revogação concorrente, e consultas de lista/contagem são comandos separados. APIs/funções internas legadas de notificação e outras rotas seguem pendentes de auditoria.
+
+## Disponibilidade de visitas e notificações na interface
+
+A central de visitas agora carrega apenas a agenda, sem depender da lista de clientes para um formulário que estava desativado. Mostra carregamento, falha ou lista vazia separadamente, permite recarregar e descarta respostas antigas após nova solicitação ou troca de organização. O formulário inoperante foi removido e a criação permanece explicitamente indisponível. Exclusão requer confirmação e falha de alteração/exclusão avisa sobre possível resultado incerto.
+
+DataContext agora registra falhas de carregamento especificamente para visitas e notificações em vez de tratar a resposta vazia como sucesso; o board legado de visitas e o centro legado de notificações mostram erro e opção de tentar novamente, e exibem carregamento durante atualização. A restrição de acesso de visitas e a desativação da criação de notificações não foram revertidas.
+
+Validação local: 4 testes de UI específicos aprovados, incluindo falha, nova tentativa e restrições; suíte padrão 138 aprovados/57 ignorados; build e typechecks app/node aprovados. Esta rodada não alterou backend ou banco; testes PostgreSQL não foram repetidos (última rodada: 54/54). Sem publicação no GitHub nem implantação.
+
+Limitações: outros conjuntos no DataContext ainda convertem falha em lista vazia; a recuperação genérica recarrega todos os dados, não apenas o módulo. A gestão de autenticação/troca de organização e requisições concorrentes do DataContext ainda exige revisão; no board legado as flags refletem o último carregamento concluído. As alterações não tornam a operação de visitas transacional nem estabelecem escopo por projeto.
+
+## Prévia — correção de endereço da API
+
+Os três clientes HTTP do navegador usavam `localhost:3001` por padrão, endereço que aponta para o computador de quem acessa, não para o servidor do workspace. A base padrão e o exemplo de configuração agora usam `/api/v1`; o Vite encaminha `/api` à API interna na porta 3001. Um backend remoto configurado explicitamente ainda requer um proxy adequado ou URL acessível pelo navegador, e não foi implantado nesta rodada.
+
+Verificado login HTTP 200 pelo proxy com conta fictícia local, frontend e health HTTP 200, 2 testes específicos de URL, 140 testes padrão aprovados/57 ignorados, typechecks e build. Os avisos de preload e CSP report-only informados referiam-se ao contêiner da plataforma e não eram a causa do erro de conexão. Correção apenas local, sem atualização GitHub ou implantação.
+
+## Alteração transacional de status na central de visitas
+
+O PATCH `/api/v1/platform/visits/:id` aceita agora somente um status válido; alterações de outros campos nesse endpoint retornam 400 em vez de serem executadas sem auditoria. A identidade e o membership gerencial são revalidados e bloqueados para compartilhamento dentro da transação; a visita é bloqueada para atualização e a mudança de status e o evento de auditoria são gravados juntos. A resposta retorna os campos completos usados pela central. Repetir o mesmo status enquanto ele permanece atual não cria evento duplicado.
+
+Em clone PostgreSQL, os testes cobriram mudanças concorrentes para o mesmo status, resposta completa, acesso negado, campo/status inválido, rebaixamento de membership e rollback quando inserção de auditoria falha. Resultado: integração 55/55; suíte padrão 140 aprovados/58 ignorados; build e typechecks aprovados. Sem migração ou implantação. A alteração está somente no workspace, ainda não publicada no GitHub.
+
+Limitações: não foram definidas regras de sequência ou autorização por projeto; qualquer status válido continua aceitável por gestor. Não há chave de idempotência para repetição depois de uma mudança intermediária, e timestamps de conclusão/cancelamento não são estabelecidos automaticamente. Exclusão e API genérica de visitas continuam fora dessa transação e exigem revisão; histórico operacional separado não é alimentado por este endpoint. Respostas de rede perdidas ainda podem deixar o resultado incerto, exigindo recarga.
+
+## Exclusão de visitas com auditoria e preservação de evidências
+
+As duas APIs de exclusão de visitas passam pelo mesmo serviço transacional: revalidam e bloqueiam identidade/vínculo gerencial, bloqueiam a visita, excluem e inserem o evento de auditoria numa única transação. Se houver histórico, comentários ou anexos, retornam 409 e preservam a visita e seus registros. Como a criação genérica registra histórico, visitas criadas por esse fluxo normalmente não poderão ser excluídas; ainda não existe arquivamento alternativo. Configurações de notificação associadas a uma visita elegível para exclusão continuam sujeitas à cascata existente. A central informa o motivo de bloqueio e orienta recarregar após falha de rede ou resultado incerto.
+
+Validação: 56/56 integração em clone, incluindo as duas rotas, restrição, comentário/histórico/anexo e rollback simulado de auditoria; UI/API específicas aprovadas; suíte padrão 144 aprovados/59 ignorados; build e typechecks aprovados. Sem migração, envio ao GitHub ou implantação. Restrição é na camada de aplicação, não trigger/FK de preservação; deleções diretas no banco ou outras cascatas podem apagar evidências. Não foi estabelecido fluxo de arquivamento, retenção ou autorização por projeto.
+
+Atenção à restauração local: após reinstalar PostgreSQL 17 nesta sessão, um dump do banco apresentou 1.102 opções de coluna `pg_attver` que o PostgreSQL instalado não reconhece ao restaurar. Para os testes exclusivamente no clone descartável, essas linhas foram filtradas no fluxo do dump; o banco de origem não foi modificado. A origem e o significado dessas opções ainda não foram diagnosticados: antes de confiar em cópias para recuperação, investigar compatibilidade e executar um teste completo de restauração com a versão apropriada, sem descartar os backups existentes.
+
+## Diagnóstico da restauração local e guarda de versão
+
+Foi identificada diferença de versão: o cluster e os backups anteriores são PostgreSQL 17.12, mas a reinstalação automática inicial obteve 17.11 de índices APT antigos. Nessa combinação o dump emitia opções `pg_attver` não reconhecidas na restauração. Após atualizar os índices e instalar PostgreSQL 17.12, um dump novo não contém essas opções e foi restaurado sem filtragem em cluster descartável; o backup anterior `pre-fase-052-local.dump` também restaurou sem filtragem. Isso indica incompatibilidade de versão como causa da anomalia observada; não prova isoladamente ausência de qualquer corrupção anterior.
+
+Foi criado `backups/validacao-atual-local.dump` com permissões restritas. Seu conteúdo restaurado teve contagens iguais nas 89 tabelas públicas consultadas em relação ao banco local e os dois bancos restaurados passaram por `pg_amcheck` (com amcheck instalado apenas no cluster descartável). Não houve validação completa de aplicação, papéis, permissões ou recuperação dos documentos físicos; estes backups devem ser tratados como sensíveis e não constituem solução de produção.
+
+O script `scripts/start-local-postgres.sh` impede iniciar este cluster com PostgreSQL anterior a 17.12, verifica PID/socket e preserva PID obsoleto sem apagar dados/WAL. Atualizado o guia `OPERACAO_BACKUP_DOCUMENTOS_LOCAL.md`. Nenhuma migração, publicação no GitHub ou implantação externa nesta rodada.
+
+## Criação transacional de visitas na API genérica
+
+A criação em `/api/v1/visits` grava visita, auditoria e histórico na mesma transação. A identidade e os memberships são lidos e bloqueados em ordem consistente, e empresa, projeto e atribuição do responsável são novamente verificados dentro da transação. A verificação prévia de rota permanece como contenção, mas não é a única proteção. Criação continua restrita à gestão e a criação da central (`/api/v1/platform/visits`) continua desativada.
+
+Testes em clone local PostgreSQL 17.12: 57/57 integração, incluindo falha de auditoria e de histórico com rollback, responsável não atribuído, vínculo gerencial rebaixado e cenário de mudança concorrente de membership. Teste de contrato/autenticação 5/5; suíte padrão 144 aprovados/60 ignorados; build e typechecks aprovados. O clone foi removido; não houve migração, publicação no GitHub ou implantação externa.
+
+Limitações: não há chave de idempotência; uma perda de resposta após commit pode levar a duplicata se o usuário tentar novamente. A criação de treinamento/tarefa/visita continua distribuída em requisições independentes. Exclusão de visita criada pela API é geralmente bloqueada porque já possui histórico; não há arquivamento. Alterações e comentários da API genérica ainda não são transacionais. Não há FKs compostas para todas as referências, nem uma auditoria global dos outros caminhos; a eficácia dos bloqueios depende das operações concorrentes respeitarem os locks do PostgreSQL e continua sujeito a possíveis deadlocks.
+
+## Edição transacional de visitas na API genérica
+
+A edição em `/api/v1/visits/:id` agora bloqueia e revalida identidade, vínculo gerencial, visita e referências atuais, incluindo atribuição do responsável quando alterado. Atualização, evento de auditoria e histórico são gravados na mesma transação; falha em qualquer etapa provoca rollback. Mudança de empresa/projeto continua indisponível e registros legados com referências inválidas podem precisar de regularização antes de serem editados.
+
+Validação local PostgreSQL 17.12 em clone: integração 58/58, incluindo gestor/consultor, responsável não elegível, rebaixamento de vínculo e rollback em falhas simuladas de auditoria e histórico. Build e typechecks aprovados; suíte padrão 144 aprovados/61 ignorados. Sem migração, publicação no GitHub ou implantação. O clone foi removido.
+
+Limitações: não foram criadas regras novas de transição, idempotência ou controle de versão otimista; alterações concorrentes podem ser serializadas mas a última ainda pode sobrescrever outra. Falha de rede após commit mantém resultado incerto. Comentários continuam fora desta transação, referências não têm todas as FKs compostas, operações com outros padrões de locks podem gerar deadlock e a criação da central segue desativada. Histórico e auditoria mantêm campos de visita potencialmente sensíveis e exigem política de acesso/retenção.
+
+## Criação transacional de comentários de visita
+
+A criação pela API genérica agora confirma comentário, auditoria e histórico na mesma transação. A identidade e o vínculo gerencial são revalidados com locks; a visita e, para respostas, o comentário-pai são protegidos durante a gravação. Menções exigem usuários ativos com vínculo atual na mesma organização; resposta a comentário de outra visita é recusada. A auditoria registra identificadores, sem o texto do comentário.
+
+Validação em clone local PostgreSQL 17.12: integração 59/59, incluindo acesso negado, menção externa, resposta cruzada, vínculo rebaixado e falhas simuladas de auditoria e histórico com rollback. Build e typechecks aprovados; suíte padrão 144 aprovados/62 ignorados. Nenhuma migração, publicação GitHub ou implantação; clone removido.
+
+Limitações: edição e exclusão de comentários continuam em fluxo legado, sem esta transação/auditoria; exclusão de um comentário-pai ainda pode remover respostas em cascata. Anexos declarados em JSON não foram verificados como arquivos ou URLs seguros, e menções não geram notificações verificadas por este fluxo. Não existe chave de idempotência: falha de rede após commit pode causar comentário duplicado. O acesso continua restrito provisoriamente à gestão; locks não substituem FKs compostas ou política completa de projeto, e outras ordens de bloqueio podem provocar deadlock.
+
+## Edição e exclusão transacionais de comentários de visita
+
+A edição e exclusão de comentários pela API genérica agora confirmam operação, auditoria e histórico na mesma transação. O vínculo gerencial ativo e a autoria do comentário são revalidados; visita e comentário recebem locks durante a operação. Exclusão é recusada quando o comentário possui respostas ou anexos, para evitar a cascata sobre respostas ou descarte de anexos. Registros de auditoria/histórico guardam identificadores, sem texto do comentário.
+
+Testes em clone PostgreSQL 17.12: 60/60 integração, incluindo autor diferente, perfis sem acesso, vínculo rebaixado, preservação de respostas/anexos e rollback simulado por falhas de auditoria e histórico. Build e typechecks passaram; suíte padrão 144 aprovados/63 ignorados. Nenhuma migração, publicação no GitHub ou implantação; clone descartável removido.
+
+Limitações: comentário sem respostas/anexos ainda pode ser excluído permanentemente pelo autor autorizado; a auditoria/histórico não preservam o texto anterior ou excluído. Edição não tem controle otimista de versão e falha de rede pode deixar resultado incerto. Proteções de preservação existem na camada de aplicação, não contra SQL direto, exclusões em cascata por outros caminhos ou privilégios elevados; não há política completa de retenção nem validação dos anexos. Acesso por projeto continua provisoriamente indisponível para perfis não gerenciais.
+
+## Contenção de anexos em comentários de visitas
+
+A criação de comentários pela API genérica recusa anexos JSON não vazios com 503 e código `VISIT_COMMENT_ATTACHMENTS_UNAVAILABLE`, sem gravar comentário, histórico ou auditoria; comentários sem anexos continuam disponíveis. A tela de comentários não transforma URLs legadas em links e informa sua indisponibilidade. Os registros legados permanecem intactos e retornados pela API autorizada; a mudança não verifica arquivos nem modifica os dados existentes.
+
+Validação: 61/61 testes de integração em clone PostgreSQL 17.12, incluindo rejeição sem escrita, preservação dos dados legados, comentário com lista vazia e proteção também no serviço; teste de interface cobre links de comentário e resposta. Typechecks e build aprovados; suíte padrão 145 aprovados e 64 ignorados. Nenhuma migração, publicação ou implantação; clone descartável removido.
+
+Limitações: contenção provisória, não é solução de anexos; anexos legados ficam indisponíveis na interface e URLs continuam presentes na resposta da API para clientes autorizados, que não devem tratá-las como seguras. Outros clientes ou caminhos, SQL direto e anexos da própria visita não são protegidos por esta mudança. Para reativar anexos de comentários falta projetar armazenamento privado, vínculo tenant/visita/comentário, autorização por download, validação e análise dos arquivos, limites e migração/avaliação do legado; nenhuma dessas garantias é comprovada aqui.
+
+## Tratamento de falhas no componente de comentários de visitas
+
+O cliente `visitApi.comments` não repete automaticamente as operações de criação, edição e exclusão, pois uma resposta perdida após commit pode causar duplicação ou resultado enganoso. O componente `VisitComments` mantém o texto em falhas, informa que o resultado precisa ser conferido antes de nova tentativa e impede operações simultâneas; na exclusão, lembra a proteção de respostas/anexos. Retirada a indicação enganosa de que menções por @ geram notificações nessa tela.
+
+Validação: sete novos testes de interface/cliente para falha de rede, conflito, preservação de texto e envio único; suíte padrão 152 aprovados/64 ignorados; build e typechecks aprovados. Esta rodada não alterou o servidor ou banco; testes PostgreSQL não foram reexecutados (última rodada, 61/61). Nenhuma publicação ou implantação.
+
+Limitações: busca no código não encontrou integração do componente e `visitApi.comments` com telas de produção além dos próprios testes; portanto não se comprova que estes controles aparecem em uma jornada real. O componente pede recarga, mas não disponibiliza ação própria de recarregamento: depende da futura tela hospedeira. Falhas de cliente são tratadas conservadoramente como resultado incerto, inclusive recusas explícitas. Isso não implementa idempotência no servidor nem impede repetição manual ou retries por outros clientes; os retries globais em outros fluxos permanecem para revisão.
+
+## Tentativas automáticas no cliente de API tipado
+
+O cliente `src/api/client.ts` deixou de repetir automaticamente POST, PUT, PATCH e DELETE, mesmo quando `retries` é solicitado. GET e HEAD têm no máximo duas repetições, somente em falha de rede e HTTP 408, 429, 500, 502, 503 ou 504; erros como 400, 403, 404, 409 e 422 não são repetidos, e 401 expira a sessão uma única vez. Cancelamento durante a espera interrompe novas tentativas. Uma gravação pode ter sido concluída mesmo que a resposta se perca: a mudança reduz duplicações automáticas, mas não confirma o resultado.
+
+Validação: 16 testes específicos, testes anteriores de comentários e origem do preview aprovados; suíte padrão 168 aprovados/64 ignorados, typechecks e build aprovados. Não houve alterações de servidor ou banco, migrações, publicação GitHub ou implantação; integração PostgreSQL não reexecutada nesta rodada (última execução 61/61).
+
+Limitações: esta política cobre somente consumidores de `src/api/client.ts`; existem outros clientes e usos de `fetch` na aplicação que não foram auditados nesta rodada. A repetição de GET/HEAD pressupõe que os endpoints sejam efetivamente sem efeitos colaterais; isso não foi comprovado para todos. Não há chave de idempotência nem proteção contra repetição manual, proxies ou outros clientes; espera fixa exponencial não respeita Retry-After. Alguns fluxos podem passar a exibir falhas transitórias antes ocultadas por repetição automática e suas telas exigem revisão individual para tratar resultado incerto.
+
+## Contenção inicial dos achados da revisão de implantação
+
+Esta etapa NÃO conclui todos os ajustes solicitados na revisão. Foram priorizadas contenções locais para evitar interpretação equivocada e exposição pela API legada:
+
+- A entrada principal do Dashboard deixa de renderizar o painel demonstrativo e orienta a consultar a Central de Implantação. Outros componentes demonstrativos ainda existem no código e não foram integralmente auditados.
+- As rotas `/platform/appointments` e `/platform/time-logs` passam a exigir usuário ativo com vínculo gerencial (ou admin SaaS) para consultas; mutações nessas rotas retornam 503, preservando dados existentes. Isso restringe temporariamente acesso legítimo de consultores e impede criação, alteração e exclusão de compromissos, novos apontamentos e aprovações por esses caminhos.
+- A listagem de agenda apresenta data civil sem `Invalid Date` e informa conflito como não verificado. A listagem de horas não representa estado de aprovação como `pending`; retorna `null` e a interface explica que aprovação não foi comprovada. Insights não confiáveis retornam 503. As duas telas exibem somente consulta gerencial e explicam a indisponibilidade; falhas de consulta não aparecem como lista vazia.
+- Ao tentar concluir diretamente uma fase pendente, a mensagem explica a necessidade de iniciar e cumprir requisitos. Telas de relatórios/analytics explicitam a restrição financeira; relatórios deixam de consultar templates/agendamentos quando o papel não tem acesso.
+
+Validação: **63/63** integração PostgreSQL em clone descartável, inclusive permissão, rebaixamento, métodos bloqueados, preservação de registros e mensagem de fase; três testes de interface direcionados; suíte padrão **171 aprovados/66 ignorados**; typechecks e build aprovados; lint sem erros, um aviso preexistente. Nenhuma migração, publicação, merge ou implantação; clone removido.
+
+Pendências críticas: implementar escopo de projeto e validação tenant/atribuição com proteção transacional nas leituras e escritas de agenda e horas; definir política de conflito e verificação concorrente; persistir aprovação com permissão, auditoria, histórico e concorrência; reconciliar treinamentos/agenda e fases/horas; restaurar capacidade e operações só após validação; revisar todos os demais caminhos que usam as tabelas e painéis demonstrativos, incluindo outras telas e APIs. A contenção cobre as rotas citadas, não demonstra isolamento global nem elimina SQL direto. O dashboard substituto é um aviso, não indicador real. Relatórios de visitas para perfis autorizados ainda têm rotas não implementadas; demais achados do relatório seguem abertos. Não afirmar que a jornada foi integralmente corrigida.
+
+## Data explícita para treinamento no workspace
+
+A criação de treinamento por `/platform/projects/:id/trainings` exige data civil válida no formato AAAA-MM-DD, sem substituir data ausente pela data atual. O formulário rápido exige nome e data, avisa que o registro não cria compromisso na agenda e não confirma horário, responsável ou participantes. A visualização da data no workspace não desloca o dia devido a fuso. Falha na criação mantém os dados e orienta conferir o projeto antes de tentar novamente; uma trava local evita cliques simultâneos.
+
+Validação em clone PostgreSQL: **64/64**, incluindo data ausente/inválida, persistência exata de data válida e ausência de compromisso automático. Três testes de interface cobrem data obrigatória, dia civil e resultado incerto. Suíte padrão **174 aprovados/67 ignorados**; typechecks e build aprovados. Nenhuma migração, publicação ou implantação; clone descartável removido.
+
+Limitações: essa alteração cobre o fluxo de criação de treinamento do workspace, não todos os cadastros e edições de treinamento. Não integra treinamento à agenda, não valida conflitos ou presença, não confirma notificações, horário ou responsável, nem implementa idempotência no servidor. Falha após commit ainda pode gerar duplicata por repetição manual/outro cliente. Agenda e horas continuam temporariamente contidas conforme etapa anterior; não foram reativadas. Os demais achados do relatório de revisão permanecem abertos.
+
+## Auditoria sob demanda e contenção de relatórios/analytics
+
+O `DataContext` não busca logs de auditoria durante o carregamento comum. A tela de auditoria consulta somente quando aberta, diferencia carregamento, falha/permissão e lista efetivamente vazia, permite nova tentativa e informa que a listagem cobre até 50 registros recentes, não o histórico completo. O cliente passa a rejeitar erros HTTP e respostas malformadas em vez de convertê-los em lista vazia. Respostas antigas de recargas de auditoria não sobrescrevem a última; a autorização continua no servidor. O componente de atividade recente deixa de associar um ID a nome fictício e informa quando os logs não foram carregados.
+
+As telas principais de relatórios e analytics mostram indisponibilidade em vez de oferecer rotas de relatórios ausentes e comparações de crescimento sem base temporal; preservada a mensagem de restrição de perfil financeiro. Isto é contenção de interface, não implementação de relatórios ou garantia sobre outras rotas/clientes. Não foi apagado o histórico guardado pelo navegador.
+
+Validação: nove testes novos cobrindo busca sob demanda, erro/recuperação, HTTP 403/500, resposta malformada, lista realmente vazia e contenção de relatórios/analytics. Suíte padrão **183 aprovados/67 ignorados**; typechecks e build aprovados; lint 0 erros e 1 aviso preexistente. Código de servidor e banco não mudaram nesta rodada; integração PostgreSQL não reexecutada (última execução 64/64). Nenhuma publicação ou implantação.
+
+Limitações: telas não fornecem geração, agendamento, histórico de relatórios ou analytics validado; todas essas funcionalidades precisam ser implementadas e homologadas antes de reativar. Outras telas e clientes podem continuar expondo métricas simuladas ou consultar essas APIs; não houve auditoria global. Auditoria mostra apenas primeira página e a proteção de troca de identidade/organização durante requisições de dados ainda exige revisão global; CSV de auditoria e demais consumidores precisam de revisão de segurança e completude. Agenda e horas seguem sob contenção e regras completas ainda pendentes.
+
+## Segurança da exportação CSV da auditoria
+
+A exportação de auditoria usa serialização de células com aspas corretamente escapadas e neutraliza prefixos que podem ser interpretados como fórmulas em planilhas, incluindo operadores após espaços e controles no início. A neutralização acrescenta apóstrofo apenas ao arquivo exportado; não altera o banco. Dez testes específicos de serialização passaram; testes de auditoria relacionados também passaram. Suíte padrão **193 aprovados/67 ignorados**, build e typechecks aprovados. Esta alteração é local; não houve mudança de servidor ou banco e a última integração PostgreSQL permanece 64/64.
+
+Limites: não substitui validação em todas as versões de aplicativos de planilha; cobre somente esta exportação, não outros CSVs existentes. A tela de auditoria ainda lista até 50 registros e não representa histórico completo.
+
+### Histórico da primeira tentativa de publicação
+
+Na primeira tentativa, foi solicitada publicação no repositório privado `Implantac/implatant`. Nesta sessão a ferramenta de conexão GitHub não é suportada, o clone temporário anterior não existe, a cópia de trabalho não tem diretório `.git` nem havia credencial GitHub disponível no ambiente. Por isso não foi possível verificar a branch remota, criar commits ou realizar push; o PR #1 permanece no último estado conhecido `5a8094f`, sem confirmação nesta sessão. A retomada exige autenticação e comparação cuidadosa antes do envio; nunca incluir `.env`, backups, documentos privados ou dados de teste. Não solicitar token em texto na conversa. Nenhum merge ou deploy foi autorizado.
