@@ -22,9 +22,21 @@ function dispatchAuthExpired() {
 }
 
 function resolveUrl(input: string): string {
-  if (/^https?:\/\//i.test(input)) return input;
+  if (/^[\s]*[\/\\]{2}/.test(input)) throw new Error('Destino de API não permitido');
   const normalizedInput = input.replace(/^\/api(?=\/)/, '');
-  return normalizedInput.startsWith('/') ? `${API_BASE_URL}${normalizedInput}` : `${API_BASE_URL}/${normalizedInput}`;
+  const candidate = /^https?:\/\//i.test(input)
+    ? input
+    : normalizedInput.startsWith('/') ? `${API_BASE_URL}${normalizedInput}` : `${API_BASE_URL}/${normalizedInput}`;
+  // Compare parsed origins and normalized paths before loading or forwarding any
+  // credentials. Relative inputs can otherwise escape the API via ../ or \\.
+  const base = new URL(API_BASE_URL, window.location.origin);
+  const target = new URL(candidate, window.location.origin);
+  const basePath = base.pathname.replace(/\/+$/, '');
+  if (!['http:', 'https:'].includes(target.protocol) || target.username || target.password ||
+      target.origin !== base.origin || /%2f|%5c/i.test(target.pathname) || !(target.pathname === basePath || target.pathname.startsWith(`${basePath}/`))) {
+    throw new Error('Destino de API não permitido');
+  }
+  return candidate;
 }
 
 async function parseJsonSafely(response: Response): Promise<unknown> {
@@ -71,7 +83,8 @@ export async function apiFetch<T>(input: string, config: RequestConfig = {}): Pr
   for (let attempt = 0; ; attempt++) {
     let response: Response;
     try {
-      response = await fetch(url, { ...init, headers });
+      // Do not forward either authorization header through an untrusted redirect.
+      response = await fetch(url, { ...init, headers, redirect: 'error' });
     } catch (error) {
       if (init.signal?.aborted || (error instanceof Error && error.name === 'AbortError') || attempt >= retries) throw error;
       await waitBeforeRetry(1000 * Math.pow(2, attempt), init.signal);

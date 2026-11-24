@@ -1,3 +1,4 @@
+import { assertApiDestination } from '../lib/apiDestination';
 import type {
   Company,
   User,
@@ -341,6 +342,7 @@ const apiFetch = async (input: string, init: RequestInit = {}) => {
   normalizedInput = normalizedInput.replace(/^\/api(?=\/)/, '');
 
   const url = normalizedInput.startsWith('/') ? `${API_BASE_URL}${normalizedInput}` : `${API_BASE_URL}/${normalizedInput}`;
+  assertApiDestination(url, API_BASE_URL);
   const isAuthEndpoint = url.includes('/auth/');
 
 
@@ -354,7 +356,7 @@ const apiFetch = async (input: string, init: RequestInit = {}) => {
     headers.set('X-ERP-Authorization', headers.get('Authorization')!);
   }
 
-  const response = await fetch(url, { ...init, headers });
+  const response = await fetch(url, { ...init, headers, redirect: 'error' });
 
   if (token && !isAuthEndpoint && response.status === 401) {
     dispatchAuthExpired();

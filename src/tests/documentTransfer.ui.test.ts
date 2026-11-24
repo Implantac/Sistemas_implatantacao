@@ -21,7 +21,10 @@ describe('transferência autenticada no navegador', () => {
     const blob = new Blob(['arquivo']);
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, blob: async () => blob });
     vi.stubGlobal('fetch', fetchMock);
-    vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:test'), revokeObjectURL: vi.fn() });
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL = vi.fn(() => 'blob:test');
+      static revokeObjectURL = vi.fn();
+    });
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     await api.platform.downloadLocalDocument('doc-1', 'arquivo.txt');
     const [url, init] = fetchMock.mock.calls[0];
