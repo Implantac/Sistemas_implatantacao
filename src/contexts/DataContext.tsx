@@ -18,6 +18,7 @@ import { api } from '../services/api';
 interface DataContextType {
   loading: boolean;
   error: string | null;
+  unavailableData: string[];
 
   // Empresas
   companies: Company[];
@@ -95,6 +96,9 @@ const DataContext = createContext<DataContextType | undefined>(undefined);
 export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [unavailableData, setUnavailableData] = useState<string[]>([]);
+  const loadRequest = useRef(0);
+  useEffect(() => () => { loadRequest.current++; }, []);
 
   // Garante que carregamos apenas após o AuthProvider restaurar o JWT.
   // Isso evita chamadas protegidas com token ausente/ inválido (que podem virar 400).
@@ -128,40 +132,51 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [notificationsLoadError, setNotificationsLoadError] = useState(false);
 
   const loadData = async () => {
+    const request = ++loadRequest.current;
+    setLoading(true);
+    setError(null);
+    // Validate collections and preserve the distinction between unavailable and empty.
+    const collection = async <T,>(name: string, get: () => Promise<T[]>) => {
+      try {
+        const data = await get();
+        if (!Array.isArray(data)) throw new Error('Resposta inválida');
+        return { name, data, failed: false };
+      } catch {
+        return { name, data: [] as T[], failed: true };
+      }
+    };
     try {
-      setLoading(true);
-      setError(null);
-
       const [companiesData, usersData, projectsData, tasksData, risksData, messagesData, trainingData, feedbacksData, visitsData, notificationsData] = await Promise.all([
-        api.companies.getAll().catch(() => []),
-        api.users.getAll().catch(() => []),
-        api.projects.getAll().catch(() => []),
-        api.tasks.getAll().catch(() => []),
-        api.risks.getAll().catch(() => []),
-        api.messages.getAll().catch(() => []),
-        api.trainingModules.getAll().catch(() => []),
-        api.feedbacks.getAll().catch(() => []),
-        api.visits.getAll().then(data => ({data, failed:false})).catch(() => ({data: [] as Visit[], failed:true})),
-        api.notifications.getAll().then(data => ({data, failed:false})).catch(() => ({data: [] as Notification[], failed:true}))
+        collection('Empresas', () => api.companies.getAll()),
+        collection('Usuários', () => api.users.getAll()),
+        collection('Projetos', () => api.projects.getAll()),
+        collection('Tarefas', () => api.tasks.getAll()),
+        collection('Riscos', () => api.risks.getAll()),
+        collection('Mensagens', () => api.messages.getAll()),
+        collection('Treinamentos', () => api.trainingModules.getAll()),
+        collection('Feedbacks', () => api.feedbacks.getAll()),
+        collection('Visitas', () => api.visits.getAll()),
+        collection('Notificações', () => api.notifications.getAll())
       ]);
-
-      setCompanies(companiesData);
-      setUsers(usersData);
-      setProjects(projectsData);
-      setTasks(tasksData);
-      setRisks(risksData);
-      setMessages(messagesData);
-      setTrainingModules(trainingData);
-      setFeedbacks(feedbacksData);
+      if (request !== loadRequest.current) return;
+      const results = [companiesData, usersData, projectsData, tasksData, risksData, messagesData, trainingData, feedbacksData, visitsData, notificationsData];
+      setUnavailableData(results.filter(result => result.failed).map(result => result.name));
+      setCompanies(companiesData.data);
+      setUsers(usersData.data);
+      setProjects(projectsData.data);
+      setTasks(tasksData.data);
+      setRisks(risksData.data);
+      setMessages(messagesData.data);
+      setTrainingModules(trainingData.data);
+      setFeedbacks(feedbacksData.data);
       setVisits(visitsData.data);
       setVisitsLoadError(visitsData.failed);
       setNotifications(notificationsData.data);
       setNotificationsLoadError(notificationsData.failed);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load data');
-      console.error('Error loading data:', err);
+    } catch {
+      if (request === loadRequest.current) setError('Não foi possível carregar os dados.');
     } finally {
-      setLoading(false);
+      if (request === loadRequest.current) setLoading(false);
     }
   };
 
@@ -533,6 +548,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const value: DataContextType = {
     loading,
     error,
+    unavailableData,
     companies,
     addCompany,
     updateCompany,

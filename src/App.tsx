@@ -6,6 +6,7 @@ import { DashboardMetricsPanel } from './modules/dashboard/components/DashboardM
 import { ClientsListPanel } from './modules/dashboard/components/ClientsListPanel';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { LoadingSpinner } from './components/common/LoadingSpinner';
+import { DataAvailabilityNotice } from './components/common/DataAvailabilityNotice';
 import { TenantAccessGate } from './components/platform/TenantAccessGate';
 import {
   canAccessTenantSection,
@@ -348,6 +349,7 @@ function App() {
               onSectionChange={handleSectionChange}
               tenantPermissions={tenantAccess?.permissions}
             >
+              <DataAvailabilityNotice />
               {sectionComponentMap[activeSection]}
             </AppLayout>
           </ErrorBoundary>

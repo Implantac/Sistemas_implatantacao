@@ -328,6 +328,16 @@ const DEFAULT_API_BASE_URL = '/api/v1';
 const API_BASE_URL = ((import.meta as any).env?.VITE_API_BASE_URL || DEFAULT_API_BASE_URL)
   .replace(/\/+$/, '');
 
+function readCollection<T>(result: unknown): T[] {
+  if (result && typeof result === 'object' && 'success' in result && (result as { success: unknown }).success === false) {
+    throw new Error('Não foi possível carregar a lista.');
+  }
+  const data = result && typeof result === 'object' && !Array.isArray(result) && 'data' in result
+    ? (result as { data: unknown }).data : result;
+  if (!Array.isArray(data)) throw new Error('Resposta de lista inválida.');
+  return data as T[];
+}
+
 const apiFetch = async (input: string, init: RequestInit = {}) => {
   const rawToken = localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) || localStorage.getItem('authToken');
   const token = rawToken && isValidJwtFormat(rawToken) ? rawToken : null;
@@ -445,7 +455,7 @@ export const api = {
       const response = await apiFetch('/api/companies');
       if (!response.ok) throw new Error('Failed to fetch companies');
       const result = await response.json();
-      return result.data || result || [];
+      return readCollection<Company>(result);
     },
 
     async getById(id: string): Promise<Company | null> {
@@ -487,7 +497,7 @@ export const api = {
       const response = await apiFetch('/api/users');
       if (!response.ok) throw new Error('Failed to fetch users');
       const result = await response.json();
-      return result.data || result || [];
+      return readCollection<User>(result);
     },
 
     async getById(id: string): Promise<User | null> {
@@ -538,7 +548,7 @@ export const api = {
       const response = await apiFetch('/api/projects');
       if (!response.ok) throw new Error('Failed to fetch projects');
       const result = await response.json();
-      return result.data || result || [];
+      return readCollection<Project>(result);
     },
 
     async getById(id: string): Promise<Project | null> {
@@ -592,7 +602,7 @@ export const api = {
       const response = await apiFetch('/api/tasks');
       if (!response.ok) throw new Error('Failed to fetch tasks');
       const result = await response.json();
-      const tasks = result.data || result || [];
+      const tasks = readCollection<any>(result);
       return tasks.map(mapTaskFromApi);
     },
 
@@ -644,7 +654,7 @@ export const api = {
       const response = await apiFetch('/api/risks');
       if (!response.ok) throw new Error('Failed to fetch risks');
       const result = await response.json();
-      return result.data || result || [];
+      return readCollection<Risk>(result);
     },
 
     async getById(id: string): Promise<Risk | null> {
@@ -685,7 +695,7 @@ export const api = {
       const response = await apiFetch('/api/messages');
       if (!response.ok) throw new Error('Failed to fetch messages');
       const result = await response.json();
-      return result.data || result || [];
+      return readCollection<Message>(result);
     },
 
     async create(message: Omit<Message, 'id' | 'timestamp'>): Promise<Message> {
@@ -704,7 +714,7 @@ export const api = {
       const response = await apiFetch('/api/training-modules');
       if (!response.ok) throw new Error('Failed to fetch training modules');
       const result = await response.json();
-      const modules = result.data || result || [];
+      const modules = readCollection<any>(result);
       return modules.map(mapTrainingModuleFromApi);
     },
 
@@ -741,7 +751,7 @@ export const api = {
       const response = await apiFetch('/api/notifications');
       if (!response.ok) throw new Error('Failed to fetch notifications');
       const result = await response.json();
-      return result.data || result || [];
+      return readCollection<Notification>(result);
     },
 
     async markAsRead(id: string): Promise<void> {
@@ -772,7 +782,7 @@ export const api = {
       const response = await apiFetch('/api/feedback');
       if (!response.ok) throw new Error('Failed to fetch feedback');
       const result = await response.json();
-      return result.data || result || [];
+      return readCollection<Feedback>(result);
     },
 
     async create(feedback: Omit<Feedback, 'id' | 'createdAt' | 'updatedAt'>): Promise<Feedback> {
@@ -832,7 +842,7 @@ export const api = {
       const response = await apiFetch('/api/visits');
       if (!response.ok) throw new Error('Failed to fetch visits');
       const result = await response.json();
-      return result.data || result || [];
+      return readCollection<Visit>(result);
     },
 
     async getById(id: string): Promise<Visit | null> {
