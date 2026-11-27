@@ -32,6 +32,9 @@ export const DocumentCenterContent: React.FC<{ organizationId: string }> = ({ or
   const [documents, setDocuments] = useState<ProjectDocument[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [phaseOptions, setPhaseOptions] = useState<Array<{value: string; label: string}>>([]);
+  const [phaseState, setPhaseState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [phaseAttempt, setPhaseAttempt] = useState(0);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [historyDocumentId, setHistoryDocumentId] = useState<string | null>(null);
   const historyRequest = useRef(0);
@@ -54,10 +57,18 @@ export const DocumentCenterContent: React.FC<{ organizationId: string }> = ({ or
     [projects]
   );
 
-  const phaseOptions = useMemo(() => {
-    const project = projects.find((item) => item.id === form.projectId);
-    return (project?.phases ?? []).map((phase) => ({ value: phase.id, label: phase.name }));
-  }, [form.projectId, projects]);
+  useEffect(() => {
+    let current = true;
+    setPhaseOptions([]);
+    if (!form.projectId) { setPhaseState('idle'); return () => { current = false; }; }
+    setPhaseState('loading');
+    void api.platform.getProjectWorkspace(form.projectId).then(workspace => {
+      if (!workspace || workspace.project?.id !== form.projectId || !Array.isArray(workspace.phases) ||
+          workspace.phases.some(phase => !phase || typeof phase.id !== 'string' || typeof phase.name !== 'string')) throw new Error('Resposta de fases inválida');
+      if (current) { setPhaseOptions(workspace.phases.map(phase => ({value: phase.id, label: phase.name}))); setPhaseState('ready'); }
+    }).catch(() => { if (current) setPhaseState('error'); });
+    return () => { current = false; };
+  }, [form.projectId, organizationId, phaseAttempt]);
 
   const clientOptions = useMemo(
     () => clients.map((client) => ({ value: client.id, label: client.company })),
@@ -87,6 +98,10 @@ export const DocumentCenterContent: React.FC<{ organizationId: string }> = ({ or
   }, [organizationId]);
 
   const handleCreate = async () => {
+    if (form.projectId && phaseState !== 'ready') {
+      showError('Fases indisponíveis', 'Recarregue as fases antes de enviar o documento.');
+      return;
+    }
     if (role === 'consultor' && !form.projectId) {
       showError('Projeto obrigatório', 'Selecione um projeto atribuído para enviar documentos.');
       return;
@@ -375,8 +390,11 @@ export const DocumentCenterContent: React.FC<{ organizationId: string }> = ({ or
 
           <fieldset className="space-y-4" disabled={!canWrite}>
             <Select label="Cliente" value={form.clientId} onChange={(e) => setForm({ ...form, clientId: e.target.value })} options={clientOptions} placeholder="Selecione um cliente" />
-            <Select label="Projeto" value={form.projectId} onChange={(e) => setForm({ ...form, projectId: e.target.value })} options={projectOptions} placeholder="Selecione um projeto" />
-            <Select label="Fase do projeto" value={form.projectPhaseId} onChange={(e) => setForm({ ...form, projectPhaseId: e.target.value })} options={phaseOptions} placeholder="Selecione uma fase" />
+            <Select label="Projeto" value={form.projectId} onChange={(e) => { setPhaseState(e.target.value ? 'loading' : 'idle'); setPhaseOptions([]); setForm({ ...form, projectId: e.target.value, projectPhaseId: '' }); }} options={projectOptions} placeholder="Selecione um projeto" />
+            <Select label="Fase do projeto" value={form.projectPhaseId} onChange={(e) => setForm({ ...form, projectPhaseId: e.target.value })} options={phaseOptions} placeholder="Selecione uma fase" disabled={!form.projectId || phaseState !== 'ready'} />
+            {phaseState === 'loading' && <p role="status" className="text-sm">Carregando fases do projeto...</p>}
+            {phaseState === 'error' && <p role="alert" className="text-sm text-red-700">Não foi possível carregar as fases. <button type="button" className="underline" onClick={() => setPhaseAttempt(n => n + 1)}>Tentar novamente</button></p>}
+            {phaseState === 'ready' && phaseOptions.length === 0 && <p className="text-sm">Este projeto não possui fases nesta consulta.</p>}
             <Input label="Título" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
             <Input label="Categoria" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} />
             <div className="space-y-2 rounded-2xl border-2 border-dashed border-gray-300 bg-gray-50 p-4 dark:border-gray-600 dark:bg-gray-900/40">

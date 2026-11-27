@@ -56,3 +56,8 @@ export const dispatchAuthExpired = (reason = 'Sua sessão expirou. Faça login n
     })
   );
 };
+
+/** HTTP response received while checking a saved session. */
+export class AuthVerificationError extends Error {
+  constructor(public readonly status: number) { super('Não foi possível verificar a sessão.'); this.name = 'AuthVerificationError'; }
+}

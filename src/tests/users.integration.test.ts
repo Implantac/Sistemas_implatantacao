@@ -11,7 +11,7 @@ const COMPANY_ID = '22222222-2222-4222-8222-222222222222';
 const makeToken = (role: string) =>
   jwt.sign(
     {
-      id: 'test-user-id',
+      id: '33333333-3333-4333-8333-333333333333',
       email: 'test@example.com',
       name: 'Test User',
       role,
@@ -40,14 +40,13 @@ describe('POST /api/users', () => {
       organizationId: ORG_ID,
     };
 
-    // Simula a verificação de e-mail duplicado (sem usuário existente)
-    vi.spyOn(dbLib, 'query').mockResolvedValueOnce({ rows: [] } as any);
-
-    // Simula INSERT retornando o usuário
-    vi.spyOn(dbLib, 'query').mockResolvedValueOnce({ rows: [fakeUser] } as any);
-
-    // Simula audit log INSERT
-    vi.spyOn(dbLib, 'query').mockResolvedValueOnce({ rows: [{ id: 'audit-1' }] } as any);
+    vi.spyOn(dbLib, 'query').mockResolvedValueOnce({ rows: [{ allowed: 1 }] } as any);
+    const txQuery=vi.fn()
+      .mockResolvedValueOnce({rows:[{id:'33333333-3333-4333-8333-333333333333'}]})
+      .mockResolvedValueOnce({rows:[]})
+      .mockResolvedValueOnce({rows:[fakeUser]})
+      .mockResolvedValueOnce({rows:[{id:'audit-1'}]});
+    vi.spyOn(dbLib,'transaction').mockImplementation(async (callback:any)=>callback({query:txQuery}));
 
     const res = await request(app)
       .post('/api/v1/users')
@@ -68,8 +67,9 @@ describe('POST /api/users', () => {
 
   it('returns 409 when email already exists', async () => {
     vi.restoreAllMocks();
-    // Simula um usuário já existente
-    vi.spyOn(dbLib, 'query').mockResolvedValueOnce({ rows: [{ id: 'u1' }] } as any);
+    vi.spyOn(dbLib, 'query').mockResolvedValueOnce({ rows: [{ allowed: 1 }] } as any);
+    const txQuery=vi.fn().mockResolvedValueOnce({rows:[{id:'33333333-3333-4333-8333-333333333333'}]}).mockResolvedValueOnce({rows:[{id:'u1'}]});
+    vi.spyOn(dbLib,'transaction').mockImplementation(async (callback:any)=>callback({query:txQuery}));
 
     const res = await request(app)
       .post('/api/v1/users')

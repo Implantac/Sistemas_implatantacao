@@ -3,7 +3,7 @@ import type { TenantAccessSnapshot } from '../types';
 import { api } from '../services/api';
 import { useTenantContext } from './useTenantContext';
 
-export const useTenantAccess = () => {
+export const useTenantAccess = (enabled = true) => {
   const { organizationId } = useTenantContext();
   const [access, setAccess] = useState<TenantAccessSnapshot | null>(null);
   const [loading, setLoading] = useState(false);
@@ -12,8 +12,9 @@ export const useTenantAccess = () => {
     let active = true;
     setAccess(null);
     const loadAccess = async () => {
-      if (!organizationId) {
+      if (!enabled || !organizationId) {
         setAccess(null);
+        setLoading(false);
         return;
       }
 
@@ -31,7 +32,7 @@ export const useTenantAccess = () => {
 
     void loadAccess();
     return () => { active = false; };
-  }, [organizationId]);
+  }, [organizationId, enabled]);
 
   const permissionSet = useMemo(() => new Set(access?.permissions ?? []), [access?.permissions]);
 

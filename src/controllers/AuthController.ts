@@ -78,8 +78,10 @@ export class AuthController {
   me = asyncHandler(async (req: Request, res: Response) => {
     const user = (req as AuthenticatedRequest).user;
     const me = await this.service.getMe(user.id, user.organizationId);
-    if (!me) {
-      unauthorized(res, 'Usuario nao encontrado');
+    // Reject stale sessions when the account is inactive or its global role
+    // no longer matches the role embedded in the token.
+    if (!me || me.isActive !== true || me.role !== user.role) {
+      unauthorized(res, 'Sessão inválida ou usuário indisponível');
       return;
     }
     success(res, me);

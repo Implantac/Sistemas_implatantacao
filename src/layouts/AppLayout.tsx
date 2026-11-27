@@ -68,6 +68,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           }
           onToggleSidebarCollapse={onToggleSidebarCollapse}
           isSidebarCollapsed={isSidebarCollapsed}
+          onSectionChange={onSectionChange}
+          tenantPermissions={tenantPermissions}
         />
 
         <main className="content">

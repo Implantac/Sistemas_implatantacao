@@ -10,15 +10,26 @@ import { Input } from '../common/Input';
 import { StatusBadge } from '../common/StatusBadge';
 import { useToast } from '../../contexts/ToastContext';
 import { useTenantContext } from '../../hooks/useTenantContext';
+import { useTenantAccess } from '../../hooks/useTenantAccess';
+import { ClientPortalOverview } from './ClientPortalOverview';
 
 export const ClientPortalMonitor: React.FC = () => (
   <PlatformGuard
     title="Portal do Cliente"
     description="Acompanhe a visão que o cliente final tem da implantação, com progresso, agenda, documentos e pendências."
   >
-    {({ organizationId }) => <ClientPortalMonitorContent organizationId={organizationId} />}
+    {({ organizationId }) => <ClientPortalMode organizationId={organizationId} />}
   </PlatformGuard>
 );
+
+const ClientPortalMode: React.FC<{organizationId: string}> = ({organizationId}) => {
+  const { authUser } = useTenantContext();
+  const { access, loading } = useTenantAccess();
+  if (!authUser || loading || !access) return <p role="status">Não foi possível confirmar o perfil do portal. Tente novamente após atualizar a página.</p>;
+  return authUser.role === 'client_director' || access.role === 'cliente'
+    ? <ClientPortalOverview key={`${organizationId}:${authUser.id || ''}`} organizationId={organizationId} userId={authUser.id || ''} />
+    : <ClientPortalMonitorContent organizationId={organizationId} />;
+};
 
 const ClientPortalMonitorContent: React.FC<{ organizationId: string }> = ({ organizationId }) => {
   const { showError, showSuccess } = useToast();

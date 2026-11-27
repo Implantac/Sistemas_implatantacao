@@ -90,6 +90,7 @@ import type {
 } from '../types';
 import {
   AUTH_TOKEN_STORAGE_KEY,
+  AuthVerificationError,
   dispatchAuthExpired,
   isValidJwtFormat
 } from '../lib/authSession';
@@ -228,6 +229,16 @@ const mapVisitFromApi = (data: any): Visit => ({
   updatedAt: data.updatedAt ?? data.updated_at ?? new Date().toISOString(),
 });
 
+// PostgreSQL numeric columns are serialized as decimal strings by node-postgres.
+// Reject malformed data instead of silently turning it into a value that could overwrite the record.
+const taskHoursFromApi = (value: unknown): number => {
+  if (value === null || value === undefined) return 0;
+  if ((typeof value !== 'number' && typeof value !== 'string') || (typeof value === 'string' && !/^\d+(?:\.\d+)?$/.test(value.trim()))) throw new Error('Horas da tarefa inválidas na resposta');
+  const hours = Number(value);
+  if (!Number.isFinite(hours) || hours < 0) throw new Error('Horas da tarefa inválidas na resposta');
+  return hours;
+};
+
 const mapTaskFromApi = (data: any): Task => ({
   id: data.id,
   title: data.title,
@@ -258,8 +269,8 @@ const mapTaskFromApi = (data: any): Task => ({
   tags: Array.isArray(data.tags) ? data.tags : [],
   comments: Array.isArray(data.comments) ? data.comments : [],
   attachments: Array.isArray(data.attachments) ? data.attachments : [],
-  estimatedHours: data.estimatedHours ?? data.estimated_hours ?? 0,
-  actualHours: data.actualHours ?? data.actual_hours ?? 0,
+  estimatedHours: taskHoursFromApi(data.estimatedHours ?? data.estimated_hours),
+  actualHours: taskHoursFromApi(data.actualHours ?? data.actual_hours),
   createdAt: data.createdAt ?? data.created_at ?? new Date().toISOString(),
   updatedAt: data.updatedAt ?? data.updated_at ?? new Date().toISOString()
 });
@@ -368,7 +379,8 @@ const apiFetch = async (input: string, init: RequestInit = {}) => {
 
   const response = await fetch(url, { ...init, headers, redirect: 'error' });
 
-  if (token && !isAuthEndpoint && response.status === 401) {
+  const currentToken = localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) || localStorage.getItem('authToken');
+  if (token && token === currentToken && headers.get('Authorization') === `Bearer ${token}` && !isAuthEndpoint && response.status === 401) {
     dispatchAuthExpired();
   }
 
@@ -389,9 +401,6 @@ export const api = {
       }
       const result = await response.json();
       const payload = result.data || result;
-      localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, payload.token);
-      localStorage.setItem('authToken', payload.token);
-      localStorage.setItem('orgId', payload.organizationId);
       return payload;
     },
 
@@ -399,12 +408,16 @@ export const api = {
       const response = await apiFetch('/auth/me', {
         headers: { Authorization: `Bearer ${token}` }
       });
-      if (!response.ok) {
-        const error = await response.json().catch(() => ({ error: 'Failed to fetch current user' }));
-        throw new Error(error.error || 'Failed to fetch current user');
-      }
+      if (!response.ok) throw new AuthVerificationError(response.status);
       const result = await response.json();
-      return result.data || result;
+      const user = result?.data ?? result;
+      if (result?.success === false || !user || typeof user.id !== 'string' || !user.id ||
+          typeof user.name !== 'string' || typeof user.email !== 'string' ||
+          typeof user.role !== 'string' || typeof user.organizationId !== 'string' || !user.organizationId ||
+          user.isActive !== true) {
+        throw new Error('Resposta de identidade inválida.');
+      }
+      return user;
     },
 
     async logout(token: string): Promise<void> {
@@ -1123,6 +1136,12 @@ export const api = {
         `/api/platform/organizations/${organizationId}/notifications?limit=${encodeURIComponent(String(limit))}`
       );
       if (!response.ok) throw new Error('Failed to fetch platform notifications');
+      return response.json();
+    },
+
+    async getOlderNotifications(organizationId: string, before: string): Promise<Notification[]> {
+      const response = await apiFetch(`/api/platform/organizations/${encodeURIComponent(organizationId)}/notifications/older?before=${encodeURIComponent(before)}`);
+      if (!response.ok) throw new Error('Failed to fetch older notifications');
       return response.json();
     },
 
@@ -2062,6 +2081,16 @@ export const api = {
     async getClientPortalSnapshot(projectId: string): Promise<ClientPortalSnapshot> {
       const response = await apiFetch(`/api/platform/portal/projects/${projectId}`);
       if (!response.ok) throw new Error('Failed to fetch client portal snapshot');
+      return response.json();
+    },
+
+    async getClientPortalOverview(organizationId: string): Promise<{
+      projects: Array<{id: string; name: string; status: string; progress: number; forecastDate: string | null}>;
+      tickets: Array<{id: string; title: string; status: string; priority: string; updatedAt: string | null}>;
+      projectsTruncated: boolean; ticketsTruncated: boolean;
+    }> {
+      const response = await apiFetch(`/api/platform/organizations/${encodeURIComponent(organizationId)}/portal/overview`);
+      if (!response.ok) throw new Error('Não foi possível consultar o portal.');
       return response.json();
     },
 

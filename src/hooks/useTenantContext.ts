@@ -64,11 +64,9 @@ export const useTenantContext = () => {
     };
   }, []);
 
-  const organizationId = isUuid(authUser?.organizationId)
-    ? authUser.organizationId
-    : isUuid(authUser?.companyId)
-      ? authUser.companyId
-      : '';
+  // A legacy company ID is not an organization identity and must not be
+  // substituted for the organization carried by the authenticated session.
+  const organizationId = isUuid(authUser?.organizationId) ? authUser.organizationId : '';
 
   return {
     authUser,

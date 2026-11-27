@@ -6,7 +6,11 @@ const router = Router();
 const controller = new AuthController();
 
 router.post('/login', ...controller.login);
-router.post('/register', ...controller.register);
+// Public self-registration previously trusted a caller-supplied role and tenant.
+// Keep this disabled until invitation, role assignment and tenant authorization exist.
+router.post('/register', (_req, res) => {
+  res.status(503).json({ success: false, code: 'REGISTRATION_UNAVAILABLE', message: 'Cadastro público temporariamente indisponível.' });
+});
 router.post('/forgot-password', ...controller.forgotPassword);
 router.post('/reset-password', ...controller.resetPassword);
 router.get('/me', requireAuth, controller.me);

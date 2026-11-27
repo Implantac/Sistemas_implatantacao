@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import bcrypt from 'bcrypt';
 import { BaseRepository, type QueryOptions } from './BaseRepository';
 import type { User } from '../types';
@@ -45,7 +46,7 @@ export class UserRepository extends BaseRepository {
     return Number(rows[0]?.count || 0);
   }
 
-  async findById(id: string, organizationId: string): Promise<User | null> {
+  async findById(id: string, organizationId: string, client?: PoolClient): Promise<User | null> {
     const orgId = this.normalizeOrganizationId(organizationId);
     const { rows } = await this.exec<User>(
       `SELECT u.id, u.name, u.email, u.role, u.avatar,
@@ -63,7 +64,8 @@ export class UserRepository extends BaseRepository {
        LIMIT 1`,
       [id, orgId],
       orgId,
-      'UserRepository.findById'
+      'UserRepository.findById',
+      client
     );
     return rows[0] || null;
   }
@@ -87,7 +89,7 @@ export class UserRepository extends BaseRepository {
     return rows[0] || null;
   }
 
-  async create(data: Omit<User, 'id' | 'createdAt' | 'updatedAt'> & { password: string }, organizationId: string): Promise<User> {
+  async create(data: Omit<User, 'id' | 'createdAt' | 'updatedAt'> & { password: string }, organizationId: string, client?: PoolClient): Promise<User> {
     const orgId = this.normalizeOrganizationId(organizationId, data.organizationId);
     const hashedPassword = await bcrypt.hash(data.password, 10);
 
@@ -108,12 +110,13 @@ export class UserRepository extends BaseRepository {
        JSON.stringify(data.permissions || []), data.isActive !== false, data.phone || null,
        data.department || null, data.birthDate || null],
       orgId,
-      'UserRepository.create'
+      'UserRepository.create',
+      client
     );
     return rows[0];
   }
 
-  async update(id: string, data: Partial<User> & { password?: string }, organizationId: string): Promise<User | null> {
+  async update(id: string, data: Partial<User> & { password?: string }, organizationId: string, client?: PoolClient): Promise<User | null> {
     const orgId = this.normalizeOrganizationId(organizationId);
     const fields: string[] = [];
     const values: unknown[] = [];
@@ -136,7 +139,7 @@ export class UserRepository extends BaseRepository {
       values.push(hashed);
     }
 
-    if (fields.length === 0) return this.findById(id, orgId);
+    if (fields.length === 0) return this.findById(id, orgId, client);
 
     values.push(id, orgId);
     const { rows } = await this.exec<User>(
@@ -153,18 +156,20 @@ export class UserRepository extends BaseRepository {
                  created_at AS "createdAt", updated_at AS "updatedAt"`,
       values,
       orgId,
-      'UserRepository.update'
+      'UserRepository.update',
+      client
     );
     return rows[0] || null;
   }
 
-  async delete(id: string, organizationId: string): Promise<boolean> {
+  async delete(id: string, organizationId: string, client?: PoolClient): Promise<boolean> {
     const orgId = this.normalizeOrganizationId(organizationId);
     const { rowCount } = await this.exec(
       'DELETE FROM users WHERE id = $1 AND organization_id = $2',
       [id, orgId],
       orgId,
-      'UserRepository.delete'
+      'UserRepository.delete',
+      client
     );
     return (rowCount || 0) > 0;
   }
@@ -177,12 +182,12 @@ export class UserRepository extends BaseRepository {
     );
   }
 
-  async existsEmail(email: string, excludeId?: string): Promise<boolean> {
+  async existsEmail(email: string, excludeId?: string, client?: PoolClient): Promise<boolean> {
     const sql = excludeId
       ? 'SELECT 1 FROM users WHERE email = $1 AND id <> $2 LIMIT 1'
       : 'SELECT 1 FROM users WHERE email = $1 LIMIT 1';
     const params = excludeId ? [email.toLowerCase(), excludeId] : [email.toLowerCase()];
-    const { rows } = await this.exec(sql, params, 'saas_company');
+    const { rows } = await this.exec(sql, params, 'saas_company', undefined, client);
     return rows.length > 0;
   }
 }

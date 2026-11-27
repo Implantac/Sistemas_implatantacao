@@ -13,11 +13,10 @@ export function errorHandler(
 
   logError(err, {
     method: _req.method,
-    url: _req.url,
+    url: (_req.url || '').split('?', 1)[0].split('#', 1)[0],
     ip: _req.ip,
     requestId,
-    params: _req.params,
-    query: _req.query,
+    // Do not emit query parameters or route parameter values: they can carry secrets or personal data.
   });
 
   if (err.name === 'MulterError') {

@@ -92,7 +92,8 @@ export async function apiFetch<T>(input: string, config: RequestConfig = {}): Pr
     }
 
     if (response.status === 401) {
-      dispatchAuthExpired();
+      const currentToken = localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) || localStorage.getItem('authToken') || localStorage.getItem('auth_token');
+      if (token && token === currentToken && headers.get('Authorization') === `Bearer ${token}`) dispatchAuthExpired();
       throw new Error('Nao autorizado: sua sessao expirou');
     }
     if (retryableStatus(response.status) && attempt < retries) {

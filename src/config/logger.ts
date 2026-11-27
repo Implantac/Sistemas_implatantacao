@@ -26,10 +26,12 @@ export const getRequestLogger = (requestId: string, organizationId?: string) => 
 
 export const logRequest = (req: { method: string; url: string; ip?: string; requestId?: string }, startTime: number) => {
   const duration = Date.now() - startTime;
+  // Query values may contain credentials, reset tokens or personal data.
+  const safeUrl = req.url.split('?', 1)[0].split('#', 1)[0];
   const child = req.requestId ? logger.child({ requestId: req.requestId }) : logger;
   child.info(
-    { method: req.method, url: req.url, ip: req.ip, durationMs: duration },
-    `[REQUEST] ${req.method} ${req.url} - ${duration}ms`
+    { method: req.method, url: safeUrl, ip: req.ip, durationMs: duration },
+    `[REQUEST] ${req.method} ${safeUrl} - ${duration}ms`
   );
 };
 

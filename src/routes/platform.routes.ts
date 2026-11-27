@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import { assertStorageEnabled, privateDocumentUpload, validatePrivateDocument, storePrivateDocument, removePrivateDocument, readVerifiedDocument } from '../services/privateDocumentStorage';
 import { Router } from 'express';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { asyncHandler } from '../utils/asyncHandler';
 import { query, transaction } from '../lib/database';
 import { updatePhase, promotePhase, approvePhase, PhaseConflict } from '../services/phaseWorkflow';
@@ -504,6 +504,15 @@ router.post('/organizations/active', asyncHandler(async (req, res) => {
     return;
   }
 
+  // The current JWT binds all legacy requests to its organization. This endpoint
+  // does not issue a replacement token, so claiming a tenant switch would create
+  // a misleading and potentially mixed context. Permit only checking the current
+  // tenant until session renewal and isolation are designed and tested.
+  if (organizationId !== (req as AuthenticatedRequest).user.organizationId) {
+    res.status(503).json({ success: false, code: 'ORGANIZATION_SWITCH_UNAVAILABLE', message: 'Troca de organização indisponível até que a sessão seja renovada com segurança.' });
+    return;
+  }
+
   const membership = await requireOrganizationAccess(req as AuthenticatedRequest, organizationId);
   if (!membership) {
     forbidden(res, 'Sem acesso a organizacao informada');
@@ -529,9 +538,19 @@ router.get('/organizations/:id/access', asyncHandler(async (req, res) => {
 }));
 
 router.get('/organizations/:id/memberships', asyncHandler(async (req, res) => {
-  const membership = await requireOrganizationAccess(req as AuthenticatedRequest, String(req.params.id));
-  if (!membership) {
-    forbidden(res, 'Sem acesso a organizacao informada');
+  const user = getUser(req as AuthenticatedRequest);
+  const organizationId = String(req.params.id);
+  // Membership lists include personal data; only active management in the
+  // organization of the authenticated session may consult them.
+  if (!z.string().uuid().safeParse(user?.id).success || !z.string().uuid().safeParse(organizationId).success || organizationId !== user?.organizationId) {
+    forbidden(res, 'Sem permissão para consultar membros desta organização');
+    return;
+  }
+  const { rows: allowed } = await query(`SELECT 1 FROM users u JOIN organizations o ON o.id=$2
+    LEFT JOIN organization_memberships m ON m.organization_id=o.id AND m.user_id=u.id
+    WHERE u.id=$1 AND u.is_active=true AND u.role<>'client_director' AND (u.role='admin_saas' OR m.role IN ('admin','gestor'))`, [user.id, organizationId]);
+  if (!allowed[0]) {
+    forbidden(res, 'Sem permissão para consultar membros desta organização');
     return;
   }
 
@@ -560,121 +579,19 @@ router.get('/organizations/:id/memberships', asyncHandler(async (req, res) => {
   })));
 }));
 
-router.post('/organizations/:id/memberships', asyncHandler(async (req, res) => {
-  const membership = await requireOrganizationAccess(req as AuthenticatedRequest, String(req.params.id));
-  if (!membership || !['admin', 'gestor'].includes(membership.role)) {
-    forbidden(res, 'Sem permissao para gerenciar membros');
-    return;
-  }
-
-  const { email, role = 'consultor' } = getBody(req as AuthenticatedRequest);
-  if (!email) {
-    badRequest(res, 'Email obrigatorio');
-    return;
-  }
-  if (!TENANT_ROLE_VALUES.has(String(role))) {
-    badRequest(res, 'Papel do tenant invalido');
-    return;
-  }
-
-  const { rows: users } = await query('SELECT id FROM users WHERE lower(email) = lower($1) LIMIT 1', [email]);
-  if (!users[0]) {
-    badRequest(res, 'Usuario nao encontrado para o email informado');
-    return;
-  }
-
-  const { rows } = await query(
-    `INSERT INTO organization_memberships (id, organization_id, user_id, role, is_primary)
-     VALUES ($1, $2, $3, $4, false)
-     ON CONFLICT (organization_id, user_id) DO UPDATE
-     SET role = EXCLUDED.role
-     RETURNING id, organization_id AS "organizationId", user_id AS "userId", role, is_primary AS "isPrimary", created_at AS "createdAt"`,
-    [randomUUID(), req.params.id, users[0].id, role]
-  );
-
-  res.status(201).json({ ...rows[0], permissions: ROLE_PERMISSIONS[rows[0].role] || [] });
-}));
-
-router.patch('/organizations/:orgId/memberships/:id', asyncHandler(async (req, res) => {
-  const membership = await requireOrganizationAccess(req as AuthenticatedRequest, String(req.params.orgId));
-  if (!membership || !['admin', 'gestor'].includes(membership.role)) {
-    forbidden(res, 'Sem permissao para gerenciar membros');
-    return;
-  }
-
-  const { role } = getBody(req as AuthenticatedRequest);
-  if (role && !TENANT_ROLE_VALUES.has(String(role))) {
-    badRequest(res, 'Papel do tenant invalido');
-    return;
-  }
-  const { rows } = await query(
-    `UPDATE organization_memberships
-     SET role = COALESCE($1, role)
-     WHERE id = $2 AND organization_id = $3
-     RETURNING id, organization_id AS "organizationId", user_id AS "userId", role, is_primary AS "isPrimary", created_at AS "createdAt"`,
-    [role, req.params.id, req.params.orgId]
-  );
-
-  res.json(rows[0] || { id: req.params.id });
-}));
-
-router.get('/organizations/:id/invitations', asyncHandler(async (req, res) => {
-  const membership = await requireOrganizationAccess(req as AuthenticatedRequest, String(req.params.id));
-  if (!membership) {
-    forbidden(res, 'Sem acesso a organizacao informada');
-    return;
-  }
-
-  const rows = await listRows(
-    `SELECT
-       id,
-       organization_id AS "organizationId",
-       invited_email AS "invitedEmail",
-       role,
-       status,
-       invited_by AS "invitedBy",
-       invite_token AS "inviteToken",
-       expires_at AS "expiresAt",
-       accepted_at AS "acceptedAt",
-       accepted_by AS "acceptedBy",
-       created_at AS "createdAt"
-     FROM organization_invitations
-     WHERE organization_id = $1
-     ORDER BY created_at DESC`,
-    [req.params.id]
-  );
-
-  res.json(rows);
-}));
-
-router.post('/organizations/:id/invitations', asyncHandler(async (req, res) => {
-  const membership = await requireOrganizationAccess(req as AuthenticatedRequest, String(req.params.id));
-  if (!membership || !['admin', 'gestor'].includes(membership.role)) {
-    forbidden(res, 'Sem permissao para convidar usuarios');
-    return;
-  }
-
-  const { email, role = 'consultor' } = getBody(req as AuthenticatedRequest);
-  if (!email) {
-    badRequest(res, 'Email obrigatorio');
-    return;
-  }
-  if (!TENANT_ROLE_VALUES.has(String(role))) {
-    badRequest(res, 'Papel do tenant invalido');
-    return;
-  }
-
-  const { rows } = await query(
-    `INSERT INTO organization_invitations (id, organization_id, invited_email, role, invited_by)
-     VALUES ($1, $2, lower($3), $4, $5)
-     RETURNING id, organization_id AS "organizationId", invited_email AS "invitedEmail", role, status,
-               invited_by AS "invitedBy", invite_token AS "inviteToken", expires_at AS "expiresAt",
-               accepted_at AS "acceptedAt", accepted_by AS "acceptedBy", created_at AS "createdAt"`,
-    [randomUUID(), req.params.id, email, role, getUser(req as AuthenticatedRequest)?.id || null]
-  );
-
-  res.status(201).json(rows[0]);
-}));
+// Membership changes and invitations need a reviewed delegation policy,
+// server-side identity checks, transactional audit and a secure invite lifecycle.
+// Refuse these operations until that design is implemented; never report success.
+const membershipManagementUnavailable = (_req: Request, res: Response) => {
+  res.status(503).json({ success: false, code: 'MEMBERSHIP_MANAGEMENT_UNAVAILABLE', message: 'Alterações de membros indisponíveis até validação da política de autorização.' });
+};
+const invitationsUnavailable = (_req: Request, res: Response) => {
+  res.status(503).json({ success: false, code: 'INVITATIONS_UNAVAILABLE', message: 'Convites indisponíveis até implementação segura.' });
+};
+router.post('/organizations/:id/memberships', membershipManagementUnavailable);
+router.patch('/organizations/:orgId/memberships/:id', membershipManagementUnavailable);
+router.get('/organizations/:id/invitations', invitationsUnavailable);
+router.post('/organizations/:id/invitations', invitationsUnavailable);
 
 router.get('/clients', asyncHandler(async (req, res) => {
   const organizationId = String(req.query.organizationId || req.organizationId || '');
@@ -7715,11 +7632,37 @@ router.get('/organizations/:id/notifications', notificationAccess('id'), asyncHa
             type, title, message, is_read AS "isRead", action_url AS "actionUrl", created_at AS "createdAt"
      FROM notifications
      WHERE organization_id = $1 AND user_id = $2 AND ${notificationIdentitySql('notifications.organization_id','$2')}
-     ORDER BY created_at DESC
+     ORDER BY COALESCE(created_at, '-infinity'::timestamptz) DESC, id DESC
      LIMIT 50`,
     [req.params.id,(req as AuthenticatedRequest).user.id]
   );
   res.json(rows);
+}));
+
+// The anchor and page are checked in one statement for this recipient and organization.
+router.get('/organizations/:id/notifications/older', notificationAccess('id'), asyncHandler(async (req, res) => {
+  const cursor = req.query.before;
+  if (typeof cursor !== 'string' || !z.string().uuid().safeParse(cursor).success) {
+    badRequest(res, 'Cursor de notificações inválido.'); return;
+  }
+  const rows = await listRows(
+    `SELECT page.id, page.user_id AS "userId", page.company_id AS "companyId", page.organization_id AS "organizationId",
+            page.type, page.title, page.message, page.is_read AS "isRead", page.action_url AS "actionUrl", page.created_at AS "createdAt"
+     FROM notifications anchor
+     LEFT JOIN LATERAL (
+       SELECT n.* FROM notifications n
+       WHERE n.organization_id = $1 AND n.user_id = $2
+         AND ${notificationIdentitySql('n.organization_id', '$2')}
+         AND (COALESCE(n.created_at, '-infinity'::timestamptz), n.id) < (COALESCE(anchor.created_at, '-infinity'::timestamptz), anchor.id)
+       ORDER BY COALESCE(n.created_at, '-infinity'::timestamptz) DESC, n.id DESC
+       LIMIT 50
+     ) page ON true
+     WHERE anchor.id = $3 AND anchor.organization_id = $1 AND anchor.user_id = $2
+       AND ${notificationIdentitySql('anchor.organization_id', '$2')}`,
+    [req.params.id, (req as AuthenticatedRequest).user.id, cursor]
+  );
+  if (!rows.length) { res.status(409).json({ error: 'A referência da lista não está mais disponível. Atualize as notificações.' }); return; }
+  res.json(rows.filter(row => row.id !== null));
 }));
 
 router.get('/organizations/:id/dashboard-preferences', asyncHandler(async (_req, res) => {
@@ -7730,13 +7673,13 @@ router.put('/organizations/:id/dashboard-preferences', asyncHandler(async (req, 
   res.json(getBody(req as AuthenticatedRequest));
 }));
 
-router.get('/organizations/:orgId/projects/:projectId/workspace-preferences', asyncHandler(async (_req, res) => {
-  res.json({ layout: 'default' });
-}));
-
-router.put('/organizations/:orgId/projects/:projectId/workspace-preferences', asyncHandler(async (req, res) => {
-  res.json(getBody(req as AuthenticatedRequest));
-}));
+// No persistent implementation exists yet; do not claim a successful save.
+router.get('/organizations/:orgId/projects/:projectId/workspace-preferences', (_req, res) => {
+  res.status(503).json({ code: 'WORKSPACE_PREFERENCES_UNAVAILABLE', message: 'Preferências de workspace ainda não são persistidas.' });
+});
+router.put('/organizations/:orgId/projects/:projectId/workspace-preferences', (_req, res) => {
+  res.status(503).json({ code: 'WORKSPACE_PREFERENCES_UNAVAILABLE', message: 'Preferências de workspace ainda não são persistidas.' });
+});
 
 router.patch('/organizations/:orgId/notifications/:id/read', notificationAccess('orgId'), asyncHandler(async (req, res) => {
   const { rows } = await query(
@@ -8140,6 +8083,62 @@ const buildClientPortalProjectSnapshot = async (req: AuthenticatedRequest, proje
     permissions: getPortalPermissions(projectProfile!),
   };
 };
+
+// Minimal read-only client overview. All identity, membership and grants are checked
+// in the same SQL statement as the data; no internal ticket metadata is returned.
+router.get('/organizations/:id/portal/overview', asyncHandler(async (req, res) => {
+  const actor = (req as AuthenticatedRequest).user;
+  const org = String(req.params.id);
+  if (!z.string().uuid().safeParse(org).success || org !== actor.organizationId) { forbidden(res, 'Sem acesso ao portal desta organização.'); return; }
+  const { rows } = await query(`
+    WITH actor AS (
+      SELECT u.id FROM users u
+      JOIN organization_memberships m ON m.user_id=u.id AND m.organization_id=$1 AND m.role='cliente'
+      WHERE u.id=$2 AND u.is_active=true AND u.role='client_director' AND u.role=$3
+        AND EXISTS (SELECT 1 FROM client_portal_access_profiles g WHERE g.organization_id=$1 AND g.user_id=u.id AND g.is_active=true)
+    ), allowed_projects AS (
+      SELECT p.id, p.name, p.status, COALESCE(p.progress,0) AS progress, p.forecast_date
+      FROM projects p JOIN actor a ON true
+      WHERE p.organization_id=$1 AND EXISTS (
+        SELECT 1 FROM client_portal_access_profiles g
+        WHERE g.organization_id=p.organization_id AND g.user_id=a.id AND g.is_active=true AND (
+          (g.project_scope='client' AND g.client_id IS NOT NULL AND EXISTS (
+            SELECT 1 FROM clients c WHERE c.id=g.client_id AND c.organization_id=p.organization_id AND c.legacy_company_id=p.client_id
+            AND (SELECT count(*) FROM clients cx WHERE cx.organization_id=p.organization_id AND cx.legacy_company_id=p.client_id)=1
+          )) OR
+          (g.project_scope='assigned_projects' AND jsonb_typeof(g.project_ids)='array' AND g.project_ids ? p.id::text AND
+            (g.client_id IS NULL OR EXISTS (
+              SELECT 1 FROM clients c WHERE c.id=g.client_id AND c.organization_id=p.organization_id AND c.legacy_company_id=p.client_id
+              AND (SELECT count(*) FROM clients cx WHERE cx.organization_id=p.organization_id AND cx.legacy_company_id=p.client_id)=1
+            )))
+        )
+      ) ORDER BY p.updated_at DESC NULLS LAST, p.id DESC LIMIT 101
+    ), allowed_tickets AS (
+      SELECT t.id,t.title,t.status,t.priority,t.updated_at
+      FROM support_tickets t JOIN actor a ON true
+      WHERE t.organization_id=$1 AND EXISTS (
+        SELECT 1 FROM client_portal_access_profiles g
+        WHERE g.organization_id=t.organization_id AND g.user_id=a.id AND g.is_active=true AND (
+          (g.project_scope='client' AND g.client_id=t.client_id AND EXISTS
+            (SELECT 1 FROM clients c WHERE c.id=g.client_id AND c.organization_id=t.organization_id)) OR
+          (g.project_scope='assigned_projects' AND t.project_id IS NOT NULL AND jsonb_typeof(g.project_ids)='array' AND g.project_ids ? t.project_id::text AND EXISTS (
+            SELECT 1 FROM projects p WHERE p.id=t.project_id AND p.organization_id=t.organization_id AND
+              (g.client_id IS NULL OR (g.client_id=t.client_id AND EXISTS (
+                SELECT 1 FROM clients c WHERE c.id=g.client_id AND c.organization_id=p.organization_id AND c.legacy_company_id=p.client_id
+                AND (SELECT count(*) FROM clients cx WHERE cx.organization_id=p.organization_id AND cx.legacy_company_id=p.client_id)=1
+              )))
+          ))
+        )
+      ) ORDER BY t.updated_at DESC NULLS LAST,t.id DESC LIMIT 101
+    )
+    SELECT EXISTS(SELECT 1 FROM actor) AS allowed,
+      COALESCE((SELECT json_agg(json_build_object('id',p.id,'name',p.name,'status',p.status,'progress',p.progress,'forecastDate',p.forecast_date)) FROM allowed_projects p), '[]'::json) AS projects,
+      COALESCE((SELECT json_agg(json_build_object('id',t.id,'title',t.title,'status',t.status,'priority',t.priority,'updatedAt',t.updated_at)) FROM allowed_tickets t), '[]'::json) AS tickets`,
+    [org, actor.id, actor.role]);
+  const data=rows[0];
+  if (!data.allowed) { forbidden(res, 'Sem acesso atual ao portal do cliente.'); return; }
+  res.json({ projects: data.projects.slice(0,100), tickets: data.tickets.slice(0,100), projectsTruncated: data.projects.length>100, ticketsTruncated: data.tickets.length>100 });
+}));
 
 router.get('/portal/projects/:id', asyncHandler(async (req, res) => {
   const snapshot = await buildClientPortalProjectSnapshot(req as AuthenticatedRequest, String(req.params.id));

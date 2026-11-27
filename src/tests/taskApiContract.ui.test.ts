@@ -18,4 +18,13 @@ describe('contrato HTTP de tarefas',()=>{
    vi.stubGlobal('fetch',vi.fn().mockResolvedValue(json({success:false,message:'Responsável sem acesso'},409)));
    await expect(api.tasks.update('t1',{title:'X'})).rejects.toThrow('Responsável sem acesso');
  });
+ it('normaliza horas decimais do PostgreSQL antes de reenviar uma tarefa',async()=>{
+   const fetchMock=vi.fn().mockResolvedValueOnce(json({success:true,data:[{id:'t1',title:'Tarefa',estimatedHours:'2.50',actualHours:'0.00'}]})).mockResolvedValueOnce(json({success:true,data:{id:'t1',title:'Tarefa',estimatedHours:'2.50',actualHours:'0.00'}}));
+   vi.stubGlobal('fetch',fetchMock);const [task]=await api.tasks.getByProject('p1');expect(task.estimatedHours).toBe(2.5);expect(task.actualHours).toBe(0);
+   await api.tasks.update('t1',{...task,status:'in_progress'});expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toMatchObject({estimatedHours:2.5,actualHours:0,status:'in_progress'});
+ });
+ it('não converte horas malformadas para zero',async()=>{
+   vi.stubGlobal('fetch',vi.fn().mockResolvedValue(json({success:true,data:[{id:'t1',title:'Tarefa',estimatedHours:'erro',actualHours:'0.00'}]})));
+   await expect(api.tasks.getByProject('p1')).rejects.toThrow('Horas da tarefa inválidas');
+ });
 });

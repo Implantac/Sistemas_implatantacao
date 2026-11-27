@@ -25,9 +25,9 @@ describe('política de repetição do cliente de API',()=>{
     await expect(apiFetch('/api/test')).rejects.toThrow(`erro ${status}`);expect(mock).toHaveBeenCalledTimes(1);
   });
   it('encerra a sessão uma vez para 401 e não repete',async()=>{
-    const mock=vi.fn().mockResolvedValue(fail(401));vi.stubGlobal('fetch',mock);const handler=vi.fn();window.addEventListener('auth:expired',handler);
+    localStorage.setItem('token','token-ficticio');const mock=vi.fn().mockResolvedValue(fail(401));vi.stubGlobal('fetch',mock);const handler=vi.fn();window.addEventListener('auth:expired',handler);
     try {await expect(apiFetch('/api/test')).rejects.toThrow('sessao expirou');expect(mock).toHaveBeenCalledTimes(1);expect(handler).toHaveBeenCalledTimes(1);}
-    finally {window.removeEventListener('auth:expired',handler);}
+    finally {window.removeEventListener('auth:expired',handler);localStorage.clear();}
   });
   it('não repete cancelamento durante espera',async()=>{
     vi.useFakeTimers();const controller=new AbortController();const mock=vi.fn().mockRejectedValue(new TypeError('rede'));vi.stubGlobal('fetch',mock);

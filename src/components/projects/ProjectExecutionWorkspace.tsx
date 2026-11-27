@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarClock, CheckCircle2, ClipboardList, History, Layers3, ListTodo, MessageSquareText, PencilLine, Rocket } from 'lucide-react';
-import type { ProjectExecutionWorkspace, ProjectWorkspacePreferences } from '../../types';
+import type { ProjectExecutionWorkspace } from '../../types';
 import { api } from '../../services/api';
 import { Card } from '../common/Card';
 import { ProgressBar } from '../common/ProgressBar';
@@ -57,7 +57,6 @@ export const ProjectExecutionWorkspaceView: React.FC<ProjectExecutionWorkspacePr
   const [editingChecklistId, setEditingChecklistId] = useState<string | null>(null);
   const [checklistDrafts, setChecklistDrafts] = useState<Record<string, { title: string; description: string; projectPhaseId: string; isRequired: boolean }>>({});
   const [deletingChecklistId, setDeletingChecklistId] = useState<string | null>(null);
-  const [preferencesLoaded, setPreferencesLoaded] = useState(false);
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [dragSourceColumnId, setDragSourceColumnId] = useState<string | null>(null);
   const [dragOverColumnId, setDragOverColumnId] = useState<string | null>(null);
@@ -94,63 +93,11 @@ export const ProjectExecutionWorkspaceView: React.FC<ProjectExecutionWorkspacePr
     }
   }, [initialFocusedPhaseId, projectId]);
 
+  // Filters are transient until user/project-scoped preference persistence is implemented.
   useEffect(() => {
-    const loadWorkspacePreferences = async () => {
-      if (!organizationId) {
-        setFocusedPhaseId(initialFocusedPhaseId || 'all');
-        setPreferencesLoaded(true);
-        return;
-      }
-
-      try {
-        const preferences = await api.platform.getProjectWorkspacePreferences(organizationId, projectId);
-        setFocusedPhaseId(initialFocusedPhaseId || preferences.focusedPhaseId || 'all');
-        setSearchFilter(preferences.searchFilter || '');
-        setStatusFilter(preferences.statusFilter || 'all');
-        setPriorityFilter(preferences.priorityFilter || 'all');
-        setOnlyOverdue(Boolean(preferences.onlyOverdue));
-      } catch (error) {
-        console.error('Error loading project workspace preferences:', error);
-        setFocusedPhaseId(initialFocusedPhaseId || 'all');
-      } finally {
-        setPreferencesLoaded(true);
-      }
-    };
-
-    setPreferencesLoaded(false);
-    void loadWorkspacePreferences();
-  }, [initialFocusedPhaseId, organizationId, projectId]);
-
-  useEffect(() => {
-    if (!preferencesLoaded || !organizationId) {
-      return;
-    }
-
-    const preferences: ProjectWorkspacePreferences = {
-      focusedPhaseId,
-      searchFilter,
-      statusFilter,
-      priorityFilter,
-      onlyOverdue,
-    };
-
-    const timeoutId = window.setTimeout(() => {
-      void api.platform.saveProjectWorkspacePreferences(organizationId, projectId, preferences).catch((error) => {
-        console.error('Error saving project workspace preferences:', error);
-      });
-    }, 250);
-
-    return () => window.clearTimeout(timeoutId);
-  }, [
-    focusedPhaseId,
-    onlyOverdue,
-    organizationId,
-    preferencesLoaded,
-    priorityFilter,
-    projectId,
-    searchFilter,
-    statusFilter,
-  ]);
+    setSearchFilter(''); setStatusFilter('all'); setPriorityFilter('all'); setOnlyOverdue(false);
+    setFocusedPhaseId(initialFocusedPhaseId || 'all');
+  }, [projectId, organizationId, initialFocusedPhaseId]);
 
   const tasksByPhase = useMemo(() => {
     const map = new Map<string, ProjectExecutionWorkspace['tasks']>();
@@ -926,6 +873,7 @@ export const ProjectExecutionWorkspaceView: React.FC<ProjectExecutionWorkspacePr
       </Card>
 
       <Card className="border border-gray-200/70 bg-white/90 dark:border-gray-700 dark:bg-gray-800/80">
+        <p className="mb-2 text-xs text-gray-500">Os filtros são temporários e não são salvos ao sair ou recarregar.</p>
         <div className="grid gap-3 lg:grid-cols-[1.4fr_0.8fr_0.8fr_auto_auto]">
           <input
             type="text"

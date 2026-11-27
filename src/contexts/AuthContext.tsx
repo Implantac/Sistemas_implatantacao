@@ -1,10 +1,10 @@
-import React, { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import React, { createContext, useContext, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from '../services/api';
 import {
   AUTH_TOKEN_STORAGE_KEY,
   AUTH_USER_STORAGE_KEY,
   clearStoredAuthSession,
-  isValidJwtFormat
+  AuthVerificationError
 } from '../lib/authSession';
 
 type AuthenticatedUser = {
@@ -22,6 +22,8 @@ type AuthenticatedUser = {
 interface AuthContextType {
   user: AuthenticatedUser | null;
   loading: boolean;
+  sessionUnavailable: boolean;
+  retrySession: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, name: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -44,49 +46,71 @@ interface AuthProviderProps {
   children: ReactNode;
 }
 
+const storedToken = () => localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) || localStorage.getItem('authToken') || localStorage.getItem('auth_token');
+
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [user, setUser] = useState<AuthenticatedUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [sessionUnavailable, setSessionUnavailable] = useState(false);
+  const authGeneration = useRef(0);
 
-  useEffect(() => {
-    const restoreSession = async () => {
-      const legacyToken = localStorage.getItem('authToken') || localStorage.getItem('auth_token');
-      const token = localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) || legacyToken;
-      const savedUser = localStorage.getItem(AUTH_USER_STORAGE_KEY);
-
-      // Alguns ambientes/refresh tokens podem não bater estritamente com o formato JWT.
-      // Evita limpar sessão e chamar /auth/me com token inválido.
-      if (!token) {
-        if (token) {
-          clearStoredAuthSession();
-        }
-        setLoading(false);
-        return;
-      }
-
-      try {
-        const me = await api.auth.me(token);
-        setUser(me);
-        if (legacyToken && !localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)) {
-          localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, legacyToken);
-        }
-        if (me.organizationId) {
-          localStorage.setItem('orgId', me.organizationId);
-        }
-        localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(me));
-      } catch {
+  const retrySession = useCallback(async () => {
+    const generation = ++authGeneration.current;
+    setLoading(true);
+    setUser(null);
+    setSessionUnavailable(false);
+    const legacyToken = localStorage.getItem('authToken') || localStorage.getItem('auth_token');
+    const token = localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) || legacyToken;
+    if (!token) {
+      if (generation === authGeneration.current) { setUser(null); setLoading(false); }
+      return;
+    }
+    try {
+      const me = await api.auth.me(token);
+      if (generation !== authGeneration.current) return;
+      if (storedToken() !== token) { setSessionUnavailable(Boolean(storedToken())); return; }
+      setUser(me);
+      if (legacyToken && !localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)) localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, legacyToken);
+      if (me.organizationId) localStorage.setItem('orgId', me.organizationId);
+      localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(me));
+    } catch (error) {
+      if (generation !== authGeneration.current) return;
+      if (storedToken() !== token) { setUser(null); setSessionUnavailable(Boolean(storedToken())); return; }
+      setUser(null);
+      if (error instanceof AuthVerificationError && error.status === 401) {
         clearStoredAuthSession();
-        setUser(null);
-      } finally {
-        setLoading(false);
+      } else {
+        // Never trust cached identity while verification is unavailable, but
+        // preserve the token so a transient outage does not destroy the session.
+        localStorage.removeItem(AUTH_USER_STORAGE_KEY);
+        localStorage.removeItem('orgId');
+        setSessionUnavailable(true);
       }
-    };
-
-    void restoreSession();
+    } finally {
+      if (generation === authGeneration.current) setLoading(false);
+    }
   }, []);
 
+  useEffect(() => {
+    void retrySession();
+    const onStorage = (event: StorageEvent) => {
+      if (event.storageArea && event.storageArea !== window.localStorage) return;
+      if (event.key === null || [AUTH_TOKEN_STORAGE_KEY, 'authToken', 'auth_token'].includes(event.key)) {
+        // Never reuse the previous identity after another tab changes credentials.
+        void retrySession();
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => { authGeneration.current++; window.removeEventListener('storage', onStorage); };
+  }, [retrySession]);
+
   const signIn = async (email: string, password: string) => {
+    const generation = ++authGeneration.current;
+    const previousToken = storedToken();
+    setSessionUnavailable(false);
+    setLoading(false);
     const { user: authenticatedUser, token, organizationId } = await api.auth.login(email.trim().toLowerCase(), password);
+    if (generation !== authGeneration.current || storedToken() !== previousToken) throw new Error('Tentativa de login cancelada por alteração de sessão.');
     localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
     localStorage.setItem('authToken', token);
     localStorage.setItem('orgId', organizationId);
@@ -99,18 +123,16 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   };
 
   const signOut = async () => {
+    ++authGeneration.current;
     const token = localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) || localStorage.getItem('authToken');
-
-    if (token) {
-      try {
-        await api.auth.logout(token);
-      } catch {
-        // Ignora falhas remotas e limpa a sessão local mesmo assim.
-      }
-    }
-
+    // Clear immediately, before the remote operation can race a newer login.
     clearStoredAuthSession();
     setUser(null);
+    setSessionUnavailable(false);
+    setLoading(false);
+    if (token) {
+      try { await api.auth.logout(token); } catch { /* Local session remains cleared. */ }
+    }
   };
 
   const resetPassword = async (email: string) => {
@@ -142,6 +164,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       value={{
         user,
         loading,
+        sessionUnavailable,
+        retrySession,
         signIn,
         signUp,
         signOut,

@@ -76,12 +76,12 @@ const SECTION_PATH_MAP: Partial<Record<SectionId, string>> = {
 };
 
 function App() {
-  const { user, loading: authLoading, signIn, signOut } = useAuth();
+  const { user, loading: authLoading, sessionUnavailable, retrySession, signIn, signOut } = useAuth();
   const [activeSection, setActiveSection] = useState<SectionId>('dashboard');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [loginNotice, setLoginNotice] = useState('');
-  const { access: tenantAccess } = useTenantAccess();
+  const { access: tenantAccess } = useTenantAccess(!!user);
 
   const isAuthenticated = !!user;
 
@@ -222,6 +222,19 @@ function App() {
         <LoadingSpinner size="lg" text="Carregando..." />
       </div>
     );
+  }
+
+  if (sessionUnavailable && !isAuthenticated) {
+    return <div className="flex min-h-screen items-center justify-center bg-gray-50 p-6">
+      <div role="alert" className="w-full max-w-lg rounded-xl border border-amber-400 bg-white p-6 shadow">
+        <h1 className="text-lg font-semibold">Não foi possível verificar sua sessão</h1>
+        <p className="mt-2 text-sm">O serviço pode estar indisponível. Seus dados não serão exibidos até a identidade ser confirmada.</p>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <button type="button" className="rounded bg-blue-700 px-4 py-2 text-white" onClick={() => void retrySession()}>Tentar novamente</button>
+          <button type="button" className="rounded border px-4 py-2" onClick={() => void signOut()}>Sair e usar outra conta</button>
+        </div>
+      </div>
+    </div>;
   }
 
   if (!isAuthenticated) {

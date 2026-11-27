@@ -91,6 +91,10 @@ export const SupportTicketQueueContent: React.FC<{ organizationId: string }> = (
   const [statusFilter, setStatusFilter] = useState<'all' | SupportTicket['status']>('all');
   const [priorityFilter, setPriorityFilter] = useState<'all' | SupportTicket['priority']>('all');
   const [loading, setLoading] = useState(false);
+  const [queueState, setQueueState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [catalogState, setCatalogState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [knowledgeState, setKnowledgeState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const loadGeneration = useRef(0);
   const [savingTicket, setSavingTicket] = useState(false);
   const [savingInteraction, setSavingInteraction] = useState(false);
   const [sendingToDevelopment, setSendingToDevelopment] = useState(false);
@@ -141,32 +145,45 @@ export const SupportTicketQueueContent: React.FC<{ organizationId: string }> = (
     };
   }, [tickets]);
 
-  const loadData = async () => {
-    try {
-      setLoading(true);
-      const [ticketData, clientData, productData, articleData] = await Promise.all([
-        api.platform.getSupportTickets(organizationId, { status: statusFilter, priority: priorityFilter }),
-        api.platform.getClients(organizationId),
-        api.platform.getProducts(organizationId),
-        api.platform.getKnowledgeArticles(organizationId),
-      ]);
-      setTickets(ticketData);
-      setClients(clientData);
-      setProducts(productData);
-      setKnowledgeArticles(articleData);
-      if (!selectedTicketId && ticketData[0]) {
-        setSelectedTicketId(ticketData[0].id);
-      }
-    } catch (error) {
-      console.error('Error loading support queue:', error);
-      showError('Falha ao carregar suporte', 'Não foi possível buscar a fila de chamados.');
-    } finally {
-      setLoading(false);
+  const loadData = async (preferredId?: string) => {
+    const generation = ++loadGeneration.current;
+    setLoading(true);
+    setQueueState('loading');
+    setCatalogState('loading');
+    setKnowledgeState('loading');
+    setTickets([]); setClients([]); setProducts([]); setKnowledgeArticles([]);
+    setSelectedTicketId(null);
+    const results = await Promise.allSettled([
+      api.platform.getSupportTickets(organizationId, { status: statusFilter, priority: priorityFilter }),
+      api.platform.getClients(organizationId),
+      api.platform.getProducts(organizationId),
+      api.platform.getKnowledgeArticles(organizationId),
+    ]);
+    if (generation !== loadGeneration.current) return;
+    const [ticketResult, clientResult, productResult, articleResult] = results;
+    if (ticketResult.status === 'fulfilled' && Array.isArray(ticketResult.value)) {
+      setTickets(ticketResult.value);
+      setSelectedTicketId(ticketResult.value.some(ticket => ticket.id === preferredId) ? preferredId! : ticketResult.value[0]?.id || null);
+      setQueueState('ready');
+    } else {
+      setQueueState('error');
     }
+    if (clientResult.status === 'fulfilled' && Array.isArray(clientResult.value) && productResult.status === 'fulfilled' && Array.isArray(productResult.value)) {
+      setClients(clientResult.value); setProducts(productResult.value); setCatalogState('ready');
+    } else {
+      setCatalogState('error');
+    }
+    if (articleResult.status === 'fulfilled' && Array.isArray(articleResult.value)) {
+      setKnowledgeArticles(articleResult.value); setKnowledgeState('ready');
+    } else {
+      setKnowledgeState('error');
+    }
+    setLoading(false);
   };
 
   useEffect(() => {
     void loadData();
+    return () => { loadGeneration.current++; };
   }, [organizationId, statusFilter, priorityFilter]);
 
   useEffect(() => {
@@ -193,6 +210,7 @@ export const SupportTicketQueueContent: React.FC<{ organizationId: string }> = (
   }, [selectedTicketId, selectedTicket?.metadata]);
 
   const handleCreateTicket = async () => {
+    if (catalogState !== 'ready' || queueState !== 'ready') return;
     if (!ticketForm.title.trim()) {
       showError('Título obrigatório', 'Informe o resumo do chamado.');
       return;
@@ -210,10 +228,10 @@ export const SupportTicketQueueContent: React.FC<{ organizationId: string }> = (
         productId: ticketForm.productId || undefined,
         assignedTo: ticketForm.assignedTo || undefined,
       });
-      setTickets((previous) => [created, ...previous]);
-      setSelectedTicketId(created.id);
       setTicketForm(emptyTicketForm);
-      showSuccess('Chamado criado', 'O ticket entrou na fila de suporte.');
+      // Creation returns IDs but not all display names; re-read the authorized queue.
+      await loadData(created.id);
+      showSuccess('Chamado criado', 'O chamado foi salvo. A lista pode estar filtrada.');
     } catch (error) {
       console.error('Error creating support ticket:', error);
       showError('Não foi possível confirmar o chamado', `${error instanceof Error ? error.message : 'Falha de comunicação.'} Confira a fila antes de tentar novamente.`);
@@ -303,13 +321,14 @@ export const SupportTicketQueueContent: React.FC<{ organizationId: string }> = (
         </p>
       </div>
 
+      <p className="text-xs text-gray-500">Contagens da fila carregada para os filtros selecionados; não são totais globais.</p>
       <div className="grid gap-4 md:grid-cols-4">
         <div className="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800">
           <div className="flex items-center gap-3">
             <Headphones className="text-accent-600 dark:text-accent-300" size={22} />
             <div>
               <p className="text-sm text-gray-500 dark:text-gray-400">Abertos</p>
-              <p className="text-2xl font-bold text-gray-900 dark:text-white">{summary.open}</p>
+              <p className="text-2xl font-bold text-gray-900 dark:text-white">{queueState === 'ready' ? summary.open : '—'}</p>
             </div>
           </div>
         </div>
@@ -318,7 +337,7 @@ export const SupportTicketQueueContent: React.FC<{ organizationId: string }> = (
             <AlertCircle className="text-red-600 dark:text-red-300" size={22} />
             <div>
               <p className="text-sm text-gray-500 dark:text-gray-400">Críticos</p>
-              <p className="text-2xl font-bold text-gray-900 dark:text-white">{summary.critical}</p>
+              <p className="text-2xl font-bold text-gray-900 dark:text-white">{queueState === 'ready' ? summary.critical : '—'}</p>
             </div>
           </div>
         </div>
@@ -327,7 +346,7 @@ export const SupportTicketQueueContent: React.FC<{ organizationId: string }> = (
             <Timer className="text-amber-600 dark:text-amber-300" size={22} />
             <div>
               <p className="text-sm text-gray-500 dark:text-gray-400">SLA vencido</p>
-              <p className="text-2xl font-bold text-gray-900 dark:text-white">{summary.overdue}</p>
+              <p className="text-2xl font-bold text-gray-900 dark:text-white">{queueState === 'ready' ? summary.overdue : '—'}</p>
             </div>
           </div>
         </div>
@@ -336,7 +355,7 @@ export const SupportTicketQueueContent: React.FC<{ organizationId: string }> = (
             <GitBranch className="text-sky-600 dark:text-sky-300" size={22} />
             <div>
               <p className="text-sm text-gray-500 dark:text-gray-400">Aguardando desenvolvimento</p>
-              <p className="text-2xl font-bold text-gray-900 dark:text-white">{summary.development}</p>
+              <p className="text-2xl font-bold text-gray-900 dark:text-white">{queueState === 'ready' ? summary.development : '—'}</p>
             </div>
           </div>
         </div>
@@ -361,8 +380,10 @@ export const SupportTicketQueueContent: React.FC<{ organizationId: string }> = (
           </div>
 
           <div className="space-y-3">
-            {tickets.length === 0 && !loading ? (
-              <p className="text-sm text-gray-500 dark:text-gray-400">Nenhum chamado encontrado.</p>
+            {queueState === 'error' ? <p role="alert" className="text-sm text-red-700">Não foi possível carregar a fila. Recarregue antes de concluir que não há chamados.</p> :
+             queueState === 'loading' ? <p role="status" className="text-sm">Carregando chamados...</p> :
+             tickets.length === 0 ? (
+              <p className="text-sm text-gray-500 dark:text-gray-400">Nenhum chamado encontrado para os filtros atuais.</p>
             ) : (
               tickets.map((ticket) => (
                 (() => {
@@ -423,6 +444,7 @@ export const SupportTicketQueueContent: React.FC<{ organizationId: string }> = (
             </div>
 
             <div className="space-y-4">
+              {catalogState === 'error' && <p role="alert" className="text-sm text-red-700">Clientes ou produtos indisponíveis. A abertura está bloqueada para evitar um chamado sem vínculo; recarregue ou peça acesso à gestão.</p>}
               <Input label="Título" value={ticketForm.title} onChange={(e) => setTicketForm({ ...ticketForm, title: e.target.value })} />
               <Select label="Cliente" value={ticketForm.clientId} onChange={(e) => setTicketForm({ ...ticketForm, clientId: e.target.value })} options={clientOptions} placeholder="Selecione" />
               <Select label="Produto" value={ticketForm.productId} onChange={(e) => setTicketForm({ ...ticketForm, productId: e.target.value })} options={productOptions} placeholder="Selecione" />
@@ -436,7 +458,7 @@ export const SupportTicketQueueContent: React.FC<{ organizationId: string }> = (
                 value={ticketForm.description}
                 onChange={(e) => setTicketForm({ ...ticketForm, description: e.target.value })}
               />
-              <Button onClick={handleCreateTicket} loading={savingTicket}>
+              <Button onClick={handleCreateTicket} loading={savingTicket} disabled={catalogState !== 'ready' || queueState !== 'ready'}>
                 <Plus size={16} />
                 Abrir chamado
               </Button>
@@ -472,7 +494,8 @@ export const SupportTicketQueueContent: React.FC<{ organizationId: string }> = (
                   </div>
                 </div>
               ))}
-              {knowledgeArticles.length === 0 && (
+              {knowledgeState === 'error' && <p role="alert" className="text-sm text-red-700">Não foi possível carregar a base de conhecimento.</p>}
+              {knowledgeState === 'ready' && knowledgeArticles.length === 0 && (
                 <p className="text-sm text-gray-500 dark:text-gray-400">
                   Resolva um chamado para gerar o primeiro artigo automaticamente.
                 </p>

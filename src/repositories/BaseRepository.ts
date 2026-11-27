@@ -43,7 +43,9 @@ export abstract class BaseRepository {
       }
       return { rows: result.rows as T[], rowCount: result.rowCount || 0 };
     } catch (err) {
-      logError(err as Error, { sql, params, table: this.tableName, operation: operationName });
+      // Query parameters can include password hashes, personal data and tokens.
+      // Do not duplicate them in structured logs when the query fails.
+      logError(err as Error, { table: this.tableName, operation: operationName });
       throw err;
     }
   }
