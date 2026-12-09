@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import { assertStorageEnabled, privateDocumentUpload, validatePrivateDocument, storePrivateDocument, removePrivateDocument, readVerifiedDocument } from '../services/privateDocumentStorage';
 import { Router } from 'express';
 import type { Request, Response } from 'express';
+import type { PoolClient } from 'pg';
 import { asyncHandler } from '../utils/asyncHandler';
 import { query, transaction } from '../lib/database';
 import { updatePhase, promotePhase, approvePhase, PhaseConflict } from '../services/phaseWorkflow';
@@ -416,9 +417,10 @@ const createOperationalNotification = async (payload: {
   message: string;
   actionUrl?: string | null;
   metadata?: Record<string, unknown>;
-}) => {
+}, db?: PoolClient) => {
   if (!payload.userId) return;
-  await query(
+  const execute = db ? db.query.bind(db) : query;
+  await execute(
     `INSERT INTO notifications (id, user_id, company_id, organization_id, type, title, message, is_read, action_url, metadata)
      VALUES ($1, $2, NULL, $3, $4, $5, $6, false, $7, COALESCE($8::jsonb, '{}'::jsonb))`,
     [
@@ -434,11 +436,12 @@ const createOperationalNotification = async (payload: {
   );
 };
 
-const getTicketClientRecipientIds = async (ticket: { organizationId: string; clientId?: string | null; requesterId?: string | null }) => {
+const getTicketClientRecipientIds = async (ticket: { organizationId: string; clientId?: string | null; requesterId?: string | null }, db?: PoolClient) => {
   const ids = new Set<string>();
   if (ticket.requesterId) ids.add(ticket.requesterId);
   if (ticket.clientId) {
-    const { rows } = await query(
+    const execute = db ? db.query.bind(db) : query;
+    const { rows } = await execute(
       `SELECT user_id
        FROM client_portal_access_profiles
        WHERE organization_id = $1
@@ -458,8 +461,8 @@ const notifyTicketStatusChanged = async (ticket: {
   requesterId?: string | null;
   title: string;
   status: string;
-}, previousStatus?: string | null) => {
-  const recipients = await getTicketClientRecipientIds(ticket);
+}, previousStatus?: string | null, db?: PoolClient) => {
+  const recipients = await getTicketClientRecipientIds(ticket, db);
   await Promise.all(recipients.map((userId) => createOperationalNotification({
     organizationId: ticket.organizationId,
     userId,
@@ -470,7 +473,7 @@ const notifyTicketStatusChanged = async (ticket: {
       : `Seu chamado foi registrado com status ${ticket.status}.`,
     actionUrl: `/portal/tickets/${ticket.id}`,
     metadata: { ticketId: ticket.id, previousStatus: previousStatus || null, status: ticket.status, audience: 'client' },
-  })));
+  }, db)));
 };
 
 router.get('/organizations', asyncHandler(async (req, res) => {
@@ -6044,6 +6047,28 @@ router.patch('/dev-fire/:id', legacyOrganizationGuard('incident'), asyncHandler(
   res.json(await loadDevFireIncidentById(current.id));
 }));
 
+// Restricted intake identities, not client or product management data.
+router.get('/organizations/:id/support/intake-catalog', asyncHandler(async (req, res) => {
+  const actor=(req as AuthenticatedRequest).user;
+  const org=String(req.params.id), kind=String(req.query.kind || ''), after=String(req.query.after || '');
+  if (!z.string().uuid().safeParse(org).success || org !== actor.organizationId) { forbidden(res,'Sem acesso ao catálogo.'); return; }
+  if (!['clients','products'].includes(kind) || (after && !z.string().uuid().safeParse(after).success)) { badRequest(res,'Consulta de catálogo inválida.'); return; }
+  const source = kind === 'clients' ? 'clients' : 'products';
+  const name = kind === 'clients' ? 'company' : 'name';
+  const {rows}=await query(`WITH authorized AS (
+    SELECT u.id FROM users u JOIN organization_memberships m ON m.user_id=u.id AND m.organization_id=$1
+    WHERE u.id=$2 AND u.is_active=true AND u.role='support' AND u.role=$3 AND m.role='suporte'
+  ), page AS (
+    SELECT item.id,item.${name} AS name FROM ${source} item JOIN authorized a ON true
+    WHERE item.organization_id=$1 AND ($4::uuid IS NULL OR item.id>$4::uuid)
+    ORDER BY item.id LIMIT 101
+  ) SELECT EXISTS(SELECT 1 FROM authorized) AS allowed,
+    COALESCE((SELECT json_agg(json_build_object('id',p.id,'name',p.name) ORDER BY p.id) FROM page p),'[]'::json) AS items`,[org,actor.id,actor.role,after || null]);
+  if (!rows[0].allowed) { forbidden(res,'Sem acesso ao catálogo.'); return; }
+  const all=rows[0].items, items=all.slice(0,100);
+  res.json({items,nextCursor:all.length>100 ? items[items.length-1].id : null});
+}));
+
 router.get('/support/tickets', asyncHandler(async (req, res) => {
   const organizationId = String(req.query.organizationId || req.organizationId || '');
   const status = req.query.status ? String(req.query.status) : null;
@@ -6127,7 +6152,19 @@ router.post('/support/tickets', asyncHandler(async (req, res) => {
     operationalFlow: 'support_intake',
   };
 
-  const { rows } = await query(
+  const createdTicket = await transaction(async db => {
+    const actor = (await db.query('SELECT role, is_active FROM users WHERE id=$1 FOR SHARE', [user.id])).rows[0];
+    if (!actor || actor.is_active !== true || actor.role !== user.role) {
+      throw Object.assign(new Error('Acesso atual ao suporte indisponível.'), {status:403, code:'FORBIDDEN'});
+    }
+    if (actor.role !== 'admin_saas') {
+      const membership = (await db.query('SELECT role FROM organization_memberships WHERE organization_id=$1 AND user_id=$2 FOR SHARE', [organizationId,user.id])).rows[0];
+      if (!membership || !['admin','gestor','consultor','suporte'].includes(membership.role) ||
+          (membership.role === 'suporte' && ['consultant','developer'].includes(actor.role))) {
+        throw Object.assign(new Error('Acesso atual ao suporte indisponível.'), {status:403, code:'FORBIDDEN'});
+      }
+    }
+    const { rows } = await db.query(
     `WITH product_sla AS (
        SELECT support_sla_hours FROM products WHERE id = $4 AND organization_id=$2
      )
@@ -6173,10 +6210,10 @@ router.post('/support/tickets', asyncHandler(async (req, res) => {
     ]
   );
 
-  const createdTicket = rows[0];
-  if (!createdTicket) {res.status(409).json({success:false,code:'SUPPORT_REFERENCE_CONFLICT',message:'Projeto não atribuído ou referências inválidas para a organização.'}); return;}
+    const createdTicket = rows[0];
+    if (!createdTicket) throw Object.assign(new Error('Projeto não atribuído ou referências inválidas para a organização.'), {status:409, code:'SUPPORT_REFERENCE_CONFLICT'});
 
-  await query(
+    await db.query(
     `INSERT INTO ticket_interactions (id, organization_id, ticket_id, author_id, interaction_type, content, is_internal, metadata)
      VALUES ($1, $2, $3, $4, 'internal_note', $5, true, $6::jsonb)`,
     [
@@ -6200,11 +6237,12 @@ router.post('/support/tickets', asyncHandler(async (req, res) => {
       message: `Chamado classificado como ${createdTicket.priority} em ${createdTicket.category}.`,
       actionUrl: `/support/tickets/${createdTicket.id}`,
       metadata: { ticketId: createdTicket.id, aiTriage, assignmentMode: body.assignedTo ? 'manual' : 'auto' },
-    });
+    }, db);
   }
 
-  await notifyTicketStatusChanged(createdTicket, null);
-
+    await notifyTicketStatusChanged(createdTicket, null, db);
+    return createdTicket;
+  });
   res.status(201).json(createdTicket);
 }));
 
@@ -8397,6 +8435,59 @@ router.patch('/portal/appointments/:id/confirm', asyncHandler(async (req, res) =
   );
   const snapshot = await buildClientPortalProjectSnapshot(req as AuthenticatedRequest, appointmentRows[0]?.project_id);
   res.json(snapshot || rows[0] || { appointmentId: req.params.id, status: 'confirmed' });
+}));
+
+// Internal survey draft, initially restricted to active managers in the token organization.
+// This feature requires migration 053; no exposure through the client portal.
+const surveyDraftSchema = z.object({
+  expectedRevision:z.number().int().min(0).max(2147483646),
+  selected:z.array(z.enum(['estoque','fiscal','producao','integracoes'])).max(4).refine(v=>new Set(v).size===v.length),
+  answers:z.object({vendas:z.string().max(2000).optional(),precos:z.string().max(2000).optional(),receber:z.string().max(2000).optional(),pagar:z.string().max(2000).optional(),movimento:z.string().max(2000).optional(),documentos:z.string().max(2000).optional(),producao:z.string().max(2000).optional(),integracoes:z.string().max(2000).optional()}).strict(),
+}).strict();
+const surveyAccessError = () => Object.assign(new Error('Sem acesso ao levantamento deste projeto.'),{status:403,code:'FORBIDDEN'});
+const surveyStorageError = (error:unknown) => {
+  if ((error as {code?:string})?.code==='42P01') throw Object.assign(new Error('Levantamento persistente ainda não está disponível.'),{status:503,code:'SURVEY_UNAVAILABLE'});
+  throw error;
+};
+router.get('/projects/:id/process-survey', asyncHandler(async (req,res)=>{
+  const actor=(req as AuthenticatedRequest).user, project=String(req.params.id);
+  if (!z.string().uuid().safeParse(project).success || !z.string().uuid().safeParse(actor.organizationId).success) {badRequest(res,'Projeto inválido.');return;}
+  try {
+    const {rows}=await query(`SELECT s.revision,s.schema_version AS "schemaVersion",s.selected_modules AS selected,s.answers,s.updated_at AS "updatedAt"
+      FROM projects p JOIN users u ON u.id=$2 AND u.is_active=true AND u.role=$3
+      LEFT JOIN organization_memberships m ON m.organization_id=p.organization_id AND m.user_id=u.id
+      LEFT JOIN project_process_surveys s ON s.project_id=p.id AND s.organization_id=p.organization_id
+      WHERE p.id=$1 AND p.organization_id=$4 AND (u.role='admin_saas' OR (u.role='project_manager' AND m.role IN ('admin','gestor')))`,[project,actor.id,actor.role,actor.organizationId]);
+    if (!rows[0]) {forbidden(res,'Sem acesso ao levantamento deste projeto.');return;}
+    const draft=rows[0];res.json(draft.revision===null?{revision:0,schemaVersion:1,selected:[],answers:{},updatedAt:null}:draft);
+  } catch(error) {surveyStorageError(error);}
+}));
+router.put('/projects/:id/process-survey', asyncHandler(async (req,res)=>{
+  const actor=(req as AuthenticatedRequest).user, project=String(req.params.id), body=surveyDraftSchema.safeParse(req.body);
+  if (!z.string().uuid().safeParse(project).success || !z.string().uuid().safeParse(actor.organizationId).success || !body.success) {badRequest(res,'Rascunho inválido.');return;}
+  try {
+    const saved=await transaction(async db=>{
+      const user=(await db.query('SELECT role,is_active FROM users WHERE id=$1 FOR SHARE',[actor.id])).rows[0];
+      if (!user || user.is_active!==true || user.role!==actor.role || !['admin_saas','project_manager'].includes(user.role)) throw surveyAccessError();
+      if (user.role!=='admin_saas') {
+        const member=(await db.query('SELECT role FROM organization_memberships WHERE organization_id=$1 AND user_id=$2 FOR SHARE',[actor.organizationId,actor.id])).rows[0];
+        if (!member || !['admin','gestor'].includes(member.role)) throw surveyAccessError();
+      }
+      const p=(await db.query('SELECT id FROM projects WHERE id=$1 AND organization_id=$2 FOR UPDATE',[project,actor.organizationId])).rows[0];
+      if (!p) throw surveyAccessError();
+      const current=(await db.query('SELECT revision FROM project_process_surveys WHERE project_id=$1 AND organization_id=$2 FOR UPDATE',[project,actor.organizationId])).rows[0];
+      if ((current?.revision || 0)!==body.data.expectedRevision) throw Object.assign(new Error('O levantamento foi alterado. Recarregue antes de salvar.'),{status:409,code:'SURVEY_CONFLICT'});
+      const revision=body.data.expectedRevision+1;
+      const {rows}=await db.query(`INSERT INTO project_process_surveys(project_id,organization_id,schema_version,revision,selected_modules,answers,updated_by,updated_at)
+        VALUES($1,$2,1,$3,$4::jsonb,$5::jsonb,$6,now())
+        ON CONFLICT(project_id) DO UPDATE SET revision=EXCLUDED.revision,selected_modules=EXCLUDED.selected_modules,answers=EXCLUDED.answers,updated_by=EXCLUDED.updated_by,updated_at=now()
+        RETURNING revision,schema_version AS "schemaVersion",selected_modules AS selected,answers,updated_at AS "updatedAt"`,[project,actor.organizationId,revision,JSON.stringify(body.data.selected),JSON.stringify(body.data.answers),actor.id]);
+      await db.query(`INSERT INTO project_phase_history(id,organization_id,project_id,user_id,action,description,metadata)
+        VALUES($1,$2,$3,$4,'process_survey_saved','Rascunho de levantamento atualizado.',$5::jsonb)`,[randomUUID(),actor.organizationId,project,actor.id,JSON.stringify({revision})]);
+      return rows[0];
+    });
+    res.json(saved);
+  } catch(error) {surveyStorageError(error);}
 }));
 
 router.get('/projects/:id/workspace', asyncHandler(async (req, res) => {

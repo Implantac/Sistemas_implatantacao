@@ -6,6 +6,9 @@ import { Card } from '../common/Card';
 import { ProgressBar } from '../common/ProgressBar';
 import { StatusBadge } from '../common/StatusBadge';
 import { useTenantContext } from '../../hooks/useTenantContext';
+import { PhaseSchedulePreview } from './PhaseSchedulePreview';
+import { SupportHandoffPreview } from './SupportHandoffPreview';
+import { ProcessSurveyDraft } from './ProcessSurveyDraft';
 
 // A training date is a calendar day, not a UTC instant. Avoid shifting it in local time.
 const formatTrainingDay = (value: unknown): string => {
@@ -22,6 +25,7 @@ export const ProjectExecutionWorkspaceView: React.FC<ProjectExecutionWorkspacePr
   const { organizationId } = useTenantContext();
   const [workspace, setWorkspace] = useState<ProjectExecutionWorkspace | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loadedContext, setLoadedContext] = useState<string | null>(null);
   const [busyChecklistId, setBusyChecklistId] = useState<string | null>(null);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
   const [assignees, setAssignees] = useState<Array<{id:string;name:string}>>([]);
@@ -62,22 +66,21 @@ export const ProjectExecutionWorkspaceView: React.FC<ProjectExecutionWorkspacePr
   const [dragOverColumnId, setDragOverColumnId] = useState<string | null>(null);
   const [dragOverTaskId, setDragOverTaskId] = useState<string | null>(null);
 
-  const loadWorkspace = async () => {
-    try {
-      setLoading(true);
-      const data = await api.platform.getProjectWorkspace(projectId);
-      setWorkspace(data);
-    } catch (error) {
-      console.error('Error loading project workspace:', error);
-      setWorkspace(null);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    void loadWorkspace();
-  }, [projectId]);
+    let live = true;
+    const context = JSON.stringify([organizationId, projectId]);
+    setWorkspace(null); setLoadedContext(null); setLoading(true);
+    api.platform.getProjectWorkspace(projectId).then(data => {
+      if (!live) return;
+      if (!data || data.project.id !== projectId) throw new Error('Resposta de projeto inválida.');
+      setWorkspace(data); setLoadedContext(context);
+    }).catch(error => {
+      if (!live) return;
+      console.error('Error loading project workspace:', error);
+      setWorkspace(null); setLoadedContext(context);
+    }).finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [organizationId, projectId]);
 
   useEffect(() => {
     let live=true; setAssignees([]); setAssigneeError(null); setAssigneesLoading(true);
@@ -304,11 +307,11 @@ export const ProjectExecutionWorkspaceView: React.FC<ProjectExecutionWorkspacePr
     return workspace.phases.filter((phase) => phase.id === focusedPhaseId);
   }, [workspace, focusedPhaseId]);
 
-  if (loading) {
+  if (loading || loadedContext !== JSON.stringify([organizationId, projectId])) {
     return <div className="py-8 text-sm text-gray-500 dark:text-gray-400">Carregando workspace do projeto...</div>;
   }
 
-  if (!workspace) {
+  if (!workspace || workspace.project.id !== projectId) {
     return <div className="py-8 text-sm text-red-500">Nao foi possível carregar o detalhamento operacional deste projeto.</div>;
   }
 
@@ -738,6 +741,10 @@ export const ProjectExecutionWorkspaceView: React.FC<ProjectExecutionWorkspacePr
         </div>
       </Card>
 
+      <ProcessSurveyDraft key={`survey-${organizationId}-${projectId}`} projectName={workspace.project.name} projectId={projectId} organizationId={organizationId || ''} />
+
+      <SupportHandoffPreview key={`handoff-${organizationId}-${projectId}`} workspace={workspace} />
+
       <div className="grid gap-4 md:grid-cols-4">
         <Card className="bg-white/90 dark:bg-gray-800/80">
           <div className="flex items-center gap-3">
@@ -1037,6 +1044,7 @@ export const ProjectExecutionWorkspaceView: React.FC<ProjectExecutionWorkspacePr
                 </span>
               </div>
             </button>
+            <PhaseSchedulePreview key={`${organizationId}-${projectId}-${phase.id}`} phaseId={phase.id} phaseName={phase.name} phaseStatus={phase.status} tasks={workspace.tasks} trainingCount={workspace.trainings.filter(training => training.projectPhaseId === phase.id).length} />
               <div className="mt-4 border-t border-gray-200/70 pt-4 dark:border-gray-700">
                 <div className="grid gap-3">
                   <input

@@ -1778,6 +1778,25 @@ export const api = {
       return response.json();
     },
 
+    async getSupportIntakeCatalog(organizationId: string, kind: 'clients' | 'products'): Promise<Array<{id:string;name:string}>> {
+      const items: Array<{id:string;name:string}> = [];
+      let cursor: string | null = null;
+      for (let page = 0; page < 20; page++) {
+        const params = new URLSearchParams({kind});
+        if (cursor) params.set('after', cursor);
+        const response = await apiFetch(`/api/platform/organizations/${encodeURIComponent(organizationId)}/support/intake-catalog?${params}`);
+        if (!response.ok) throw new Error('Catálogo de atendimento indisponível');
+        const result: unknown = await response.json();
+        if (!result || typeof result !== 'object' || !('items' in result) || !('nextCursor' in result)) throw new Error('Catálogo inválido');
+        const data=result as {items:unknown;nextCursor:unknown};
+        if (!Array.isArray(data.items) || data.items.length > 100 || data.items.some(item => !item || typeof item.id !== 'string' || typeof item.name !== 'string') || (data.nextCursor !== null && (typeof data.nextCursor !== 'string' || !data.items.length || data.nextCursor !== data.items[data.items.length-1].id || data.nextCursor === cursor))) throw new Error('Catálogo inválido');
+        items.push(...data.items);
+        if (data.nextCursor === null) return items;
+        cursor=data.nextCursor as string;
+      }
+      throw new Error('Catálogo excede o limite de carregamento.');
+    },
+
     async getSupportTickets(
       organizationId: string,
       filters: { status?: SupportTicket['status'] | 'all'; priority?: SupportTicket['priority'] | 'all' } = {}

@@ -43,4 +43,34 @@ describe('reabertura de fase na interface', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Confirmar reabertura' })).not.toBeInTheDocument());
     expect(screen.queryByRole('button', { name: 'Reabrir fase' })).not.toBeInTheDocument();
   });
+  it('oferece simulação sem enviar alteração de datas ao servidor', async () => {
+    mocks.getWorkspace.mockResolvedValue({ ...workspace, tasks: [{id:'task-1',title:'Preparar ambiente',phaseId:'phase-1',status:'pending',priority:'medium',dueDate:'2024-02-28'}] });
+    render(<ProjectExecutionWorkspaceView projectId="project-1" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Simular novas datas' }));
+    expect(screen.getByText(/Preparar ambiente: 28\/02\/2024 → 06\/03\/2024/)).toBeInTheDocument();
+    expect(screen.getByText(/Prévia local, sem gravação/)).toBeInTheDocument();
+    expect(mocks.reopen).not.toHaveBeenCalled();
+  });
+
+  it('descarta workspace atrasado ao mudar de projeto', async () => {
+    let resolveOld!:(value:typeof workspace)=>void;
+    const old = new Promise<typeof workspace>(resolve=>{resolveOld=resolve});
+    mocks.getWorkspace.mockImplementation((id:string)=>id==='old'?old:Promise.resolve({...workspace,project:{...workspace.project,id:'new',name:'Projeto novo'}}));
+    const {rerender}=render(<ProjectExecutionWorkspaceView projectId="old"/>);
+    await waitFor(()=>expect(mocks.getWorkspace).toHaveBeenCalledWith('old'));
+    rerender(<ProjectExecutionWorkspaceView projectId="new"/>);
+    expect(await screen.findByRole('heading',{name:'Projeto novo'})).toBeInTheDocument();
+    resolveOld({...workspace,project:{...workspace.project,id:'old',name:'Projeto antigo'}});
+    await waitFor(()=>expect(screen.getByRole('heading',{name:'Projeto novo'})).toBeInTheDocument());
+    expect(screen.queryByRole('heading',{name:'Projeto antigo'})).not.toBeInTheDocument();
+  });
+
+  it('exibe resumo interno de passagem usando o projeto carregado', async () => {
+    render(<ProjectExecutionWorkspaceView projectId="project-1" />);
+    fireEvent.click(await screen.findByRole('button',{name:'Visualizar resumo de passagem'}));
+    expect(screen.getByText(/Projeto teste/,{selector:'p'})).toBeInTheDocument();
+    expect(screen.getByText(/não compartilha com o suporte/)).toBeInTheDocument();
+    expect(screen.getByText(/Implantacao — Concluída — aceite não confirmado/)).toBeInTheDocument();
+  });
+
 });

@@ -128,4 +128,79 @@ suite('contenções de autorização com PostgreSQL real',()=>{
   await pool.query("UPDATE users SET role='consultant' WHERE id=$1",[clientUser]);expect((await call()).status).toBe(403);await pool.query("UPDATE users SET role='client_director' WHERE id=$1",[clientUser]);
   await pool.query('DELETE FROM organization_memberships WHERE organization_id=$1 AND user_id=$2',[org,clientUser]);expect((await call()).status).toBe(403);
  });
+ it('criação de chamado confirma registro, histórico e notificações ou reverte tudo',async()=>{
+  const auth={Authorization:`Bearer ${managerToken}`};const url='/api/v1/platform/support/tickets';
+  const title=`Chamado atômico ${randomUUID()}`;
+  const created=await request(app).post(url).set(auth).send({organizationId:org,title,description:'Teste',assignedTo:manager});
+  expect(created.status).toBe(201);const id=created.body.id;
+  expect((await pool.query('SELECT 1 FROM support_tickets WHERE id=$1',[id])).rowCount).toBe(1);
+  expect((await pool.query('SELECT 1 FROM ticket_interactions WHERE ticket_id=$1',[id])).rowCount).toBe(1);
+  expect((await pool.query("SELECT count(*)::int AS n FROM notifications WHERE metadata->>'ticketId'=$1",[id])).rows[0].n).toBeGreaterThan(0);
+  await pool.query("CREATE FUNCTION journey_fail_interaction() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'falha de teste'; END $$");
+  await pool.query('CREATE TRIGGER journey_fail_interaction BEFORE INSERT ON ticket_interactions FOR EACH ROW EXECUTE FUNCTION journey_fail_interaction()');
+  const failedTitle=`Reversão histórico ${randomUUID()}`;
+  try {const r=await request(app).post(url).set(auth).send({organizationId:org,title:failedTitle,assignedTo:manager});expect(r.status).toBe(500);expect((await pool.query('SELECT 1 FROM support_tickets WHERE title=$1',[failedTitle])).rowCount).toBe(0);}
+  finally {await pool.query('DROP TRIGGER journey_fail_interaction ON ticket_interactions');await pool.query('DROP FUNCTION journey_fail_interaction()');}
+  await pool.query("CREATE FUNCTION journey_fail_notification() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'falha de teste'; END $$");
+  await pool.query('CREATE TRIGGER journey_fail_notification BEFORE INSERT ON notifications FOR EACH ROW EXECUTE FUNCTION journey_fail_notification()');
+  const failedNotification=`Reversão notificação ${randomUUID()}`;
+  try {const r=await request(app).post(url).set(auth).send({organizationId:org,title:failedNotification,assignedTo:manager});expect(r.status).toBe(500);expect((await pool.query('SELECT 1 FROM support_tickets WHERE title=$1',[failedNotification])).rowCount).toBe(0);expect((await pool.query("SELECT 1 FROM ticket_interactions i JOIN support_tickets t ON t.id=i.ticket_id WHERE t.title=$1",[failedNotification])).rowCount).toBe(0);}
+  finally {await pool.query('DROP TRIGGER journey_fail_notification ON notifications');await pool.query('DROP FUNCTION journey_fail_notification()');}
+  await pool.query('UPDATE users SET is_active=false WHERE id=$1',[manager]);
+  try {expect((await request(app).post(url).set(auth).send({organizationId:org,title:'Negado'})).status).toBe(403);} finally {await pool.query('UPDATE users SET is_active=true WHERE id=$1',[manager]);}
+ });
+ it('recusa referências de outra organização sem gravar chamado',async()=>{
+  const foreignClient=randomUUID(), foreignProduct=randomUUID(), title=`Referência externa ${randomUUID()}`;
+  await pool.query("INSERT INTO clients(id,organization_id,company) VALUES($1,$2,'Cliente estrangeiro')",[foreignClient,other]);
+  await pool.query("INSERT INTO products(id,organization_id,name,code) VALUES($1,$2,'Produto estrangeiro',$3)",[foreignProduct,other,`p-${foreignProduct}`]);
+  const auth={Authorization:`Bearer ${managerToken}`}, path='/api/v1/platform/support/tickets';
+  for(const refs of [{clientId:foreignClient},{productId:foreignProduct}]){
+   const r=await request(app).post(path).set(auth).send({organizationId:org,title,assignedTo:manager,...refs});expect(r.status).toBe(409);
+  }
+  expect((await pool.query('SELECT 1 FROM support_tickets WHERE title=$1',[title])).rowCount).toBe(0);
+ });
+ it('aguarda revogação concorrente da conta antes de criar chamado',async()=>{
+  const locked=await pool.connect(),title=`Revogação concorrente ${randomUUID()}`;
+  await locked.query('BEGIN');await locked.query('UPDATE users SET is_active=false WHERE id=$1',[manager]);
+  try {
+   let finished=false;const operation=request(app).post('/api/v1/platform/support/tickets').set('Authorization',`Bearer ${managerToken}`).send({organizationId:org,title,assignedTo:manager}).then(r=>{finished=true;return r});
+   await new Promise(resolve=>setTimeout(resolve,150));expect(finished).toBe(false);
+   await locked.query('COMMIT');expect((await operation).status).toBe(403);expect((await pool.query('SELECT 1 FROM support_tickets WHERE title=$1',[title])).rowCount).toBe(0);
+  } finally {await locked.query('ROLLBACK').catch(()=>{});locked.release();await pool.query('UPDATE users SET is_active=true WHERE id=$1',[manager]);}
+ });
+ it('aguarda revogação concorrente do vínculo antes de criar chamado',async()=>{
+  const locked=await pool.connect(),title=`Revogação de vínculo ${randomUUID()}`;
+  await locked.query('BEGIN');await locked.query('DELETE FROM organization_memberships WHERE organization_id=$1 AND user_id=$2',[org,manager]);
+  try {
+   let finished=false;const operation=request(app).post('/api/v1/platform/support/tickets').set('Authorization',`Bearer ${managerToken}`).send({organizationId:org,title,assignedTo:manager}).then(r=>{finished=true;return r});
+   await new Promise(resolve=>setTimeout(resolve,150));expect(finished).toBe(false);
+   await locked.query('COMMIT');expect((await operation).status).toBe(403);expect((await pool.query('SELECT 1 FROM support_tickets WHERE title=$1',[title])).rowCount).toBe(0);
+  } finally {await locked.query('ROLLBACK').catch(()=>{});locked.release();await pool.query("INSERT INTO organization_memberships(organization_id,user_id,role) VALUES($1,$2,'gestor') ON CONFLICT (organization_id,user_id) DO NOTHING",[org,manager]);}
+ });
+
+ it('catálogo mínimo de suporte pagina, isola tenant e revalida identidade',async()=>{
+  const support=randomUUID(), client=randomUUID(), foreign=randomUUID(), product=randomUUID();
+  await pool.query("INSERT INTO users(id,organization_id,name,email,role,is_active) VALUES($1,$2,'Suporte',$3,'support',true)",[support,org,`support-${support}@example.invalid`]);
+  await pool.query("INSERT INTO organization_memberships(organization_id,user_id,role) VALUES($1,$2,'suporte')",[org,support]);
+  await pool.query("INSERT INTO clients(id,organization_id,company) VALUES($1,$3,'Cliente catálogo'),($2,$4,'Cliente outro tenant')",[client,foreign,org,other]);
+  await pool.query("INSERT INTO products(id,organization_id,name,code,description) VALUES($1,$2,'Produto catálogo',$3,'segredo interno')",[product,org,`product-${product}`]);
+  const extra=Array.from({length:105},()=>randomUUID());
+  await pool.query("INSERT INTO clients(id,organization_id,company) SELECT id,$2,'Mesmo nome' FROM unnest($1::uuid[]) id",[extra,org]);
+  const {getJwtSecret}=await import('../../lib/authConfig');const token=jwt.sign({id:support,organizationId:org,role:'support'},getJwtSecret(),{algorithm:'HS256'});
+  const base=`/api/v1/platform/organizations/${org}/support/intake-catalog`,auth={Authorization:`Bearer ${token}`};
+  const first=await request(app).get(base).query({kind:'clients'}).set(auth);expect(first.status).toBe(200);expect(first.body.items).toHaveLength(100);expect(first.body.nextCursor).toBeTruthy();
+  const second=await request(app).get(base).query({kind:'clients',after:first.body.nextCursor}).set(auth);expect(second.status).toBe(200);expect(second.body.nextCursor).toBeNull();
+  const ids=[...first.body.items,...second.body.items].map((x:any)=>x.id);expect(new Set(ids).size).toBe(ids.length);expect(ids).toEqual(expect.arrayContaining([client,...extra]));expect(ids).not.toContain(foreign);
+  for(const item of [...first.body.items,...second.body.items])expect(Object.keys(item).sort()).toEqual(['id','name']);
+  const products=await request(app).get(base).query({kind:'products'}).set(auth);expect(products.status).toBe(200);expect(products.body.items).toEqual(expect.arrayContaining([{id:product,name:'Produto catálogo'}]));expect(JSON.stringify(products.body)).not.toContain('segredo interno');
+  expect((await request(app).get(`/api/v1/platform/organizations/${other}/support/intake-catalog`).query({kind:'clients'}).set(auth)).status).toBe(403);
+  const created=await request(app).post('/api/v1/platform/support/tickets').set(auth).send({organizationId:org,title:'Chamado com catálogo reduzido',clientId:client,productId:product,assignedTo:support});
+  expect(created.status).toBe(201);expect(created.body.clientId).toBe(client);expect(created.body.productId).toBe(product);
+  expect((await request(app).get(base).query({kind:'clients',after:'inválido'}).set(auth)).status).toBe(400);
+  expect((await request(app).get(base).query({kind:'products'}).set('Authorization',`Bearer ${managerToken}`)).status).toBe(403);
+  await pool.query('UPDATE users SET is_active=false WHERE id=$1',[support]);expect((await request(app).get(base).query({kind:'clients'}).set(auth)).status).toBe(403);await pool.query('UPDATE users SET is_active=true WHERE id=$1',[support]);
+  await pool.query("UPDATE users SET role='consultant' WHERE id=$1",[support]);expect((await request(app).get(base).query({kind:'clients'}).set(auth)).status).toBe(403);await pool.query("UPDATE users SET role='support' WHERE id=$1",[support]);
+  await pool.query('DELETE FROM organization_memberships WHERE user_id=$1 AND organization_id=$2',[support,org]);expect((await request(app).get(base).query({kind:'clients'}).set(auth)).status).toBe(403);
+ });
+
 });

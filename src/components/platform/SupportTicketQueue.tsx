@@ -80,11 +80,15 @@ export const SupportTicketQueueContent: React.FC<{ organizationId: string }> = (
   const { showError, showSuccess } = useToast();
   const { users } = useData();
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
-  const [clients, setClients] = useState<ClientAccount[]>([]);
-  const [products, setProducts] = useState<SoftwareProduct[]>([]);
+  const [clients, setClients] = useState<Array<Pick<ClientAccount, 'id' | 'company'>>>([]);
+  const [products, setProducts] = useState<Array<Pick<SoftwareProduct, 'id' | 'name'> & Partial<Pick<SoftwareProduct, 'modules'>>>>([]);
   const [knowledgeArticles, setKnowledgeArticles] = useState<KnowledgeArticle[]>([]);
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
-  const [interactions, setInteractions] = useState<TicketInteraction[]>([]);
+  const [history, setHistory] = useState<{key:string; state:'loading'|'ready'|'error'; items:TicketInteraction[]} | null>(null);
+  const historyKey = JSON.stringify([organizationId, selectedTicketId]);
+  const historyContext = useRef({key:historyKey, sequence:0});
+  if (historyContext.current.key !== historyKey) historyContext.current = {key:historyKey, sequence:historyContext.current.sequence + 1};
+  const visibleHistory = history?.key === historyKey ? history : null;
   const [ticketForm, setTicketForm] = useState(emptyTicketForm);
   const [interactionText, setInteractionText] = useState('');
   const [failedModuleName, setFailedModuleName] = useState('');
@@ -93,6 +97,7 @@ export const SupportTicketQueueContent: React.FC<{ organizationId: string }> = (
   const [loading, setLoading] = useState(false);
   const [queueState, setQueueState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [catalogState, setCatalogState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [limitedCatalog, setLimitedCatalog] = useState(false);
   const [knowledgeState, setKnowledgeState] = useState<'loading' | 'ready' | 'error'>('loading');
   const loadGeneration = useRef(0);
   const [savingTicket, setSavingTicket] = useState(false);
@@ -150,6 +155,7 @@ export const SupportTicketQueueContent: React.FC<{ organizationId: string }> = (
     setLoading(true);
     setQueueState('loading');
     setCatalogState('loading');
+    setLimitedCatalog(false);
     setKnowledgeState('loading');
     setTickets([]); setClients([]); setProducts([]); setKnowledgeArticles([]);
     setSelectedTicketId(null);
@@ -171,7 +177,19 @@ export const SupportTicketQueueContent: React.FC<{ organizationId: string }> = (
     if (clientResult.status === 'fulfilled' && Array.isArray(clientResult.value) && productResult.status === 'fulfilled' && Array.isArray(productResult.value)) {
       setClients(clientResult.value); setProducts(productResult.value); setCatalogState('ready');
     } else {
-      setCatalogState('error');
+      try {
+        const [clientCatalog, productCatalog] = await Promise.all([
+          api.platform.getSupportIntakeCatalog(organizationId, 'clients'),
+          api.platform.getSupportIntakeCatalog(organizationId, 'products'),
+        ]);
+        if (generation !== loadGeneration.current) return;
+        setClients(clientCatalog.map(item => ({id:item.id, company:item.name})));
+        setProducts(productCatalog);
+        setLimitedCatalog(true); setCatalogState('ready');
+      } catch {
+        if (generation !== loadGeneration.current) return;
+        setCatalogState('error');
+      }
     }
     if (articleResult.status === 'fulfilled' && Array.isArray(articleResult.value)) {
       setKnowledgeArticles(articleResult.value); setKnowledgeState('ready');
@@ -182,27 +200,33 @@ export const SupportTicketQueueContent: React.FC<{ organizationId: string }> = (
   };
 
   useEffect(() => {
+    setTicketForm(emptyTicketForm);
+  }, [organizationId]);
+
+  useEffect(() => {
     void loadData();
     return () => { loadGeneration.current++; };
   }, [organizationId, statusFilter, priorityFilter]);
 
+  const refreshInteractions = async (ticketId: string, org: string) => {
+    const key = JSON.stringify([org, ticketId]);
+    if (historyContext.current.key !== key) return;
+    const sequence = ++historyContext.current.sequence;
+    setHistory({key,state:'loading',items:[]});
+    try {
+      const items = await api.platform.getTicketInteractions(ticketId);
+      if (!Array.isArray(items)) throw new Error('Resposta de histórico inválida.');
+      if (historyContext.current.key === key && historyContext.current.sequence === sequence) setHistory({key,state:'ready',items});
+    } catch {
+      if (historyContext.current.key === key && historyContext.current.sequence === sequence) setHistory({key,state:'error',items:[]});
+    }
+  };
+
   useEffect(() => {
-    const loadInteractions = async () => {
-      if (!selectedTicketId) {
-        setInteractions([]);
-        return;
-      }
-
-      try {
-        setInteractions(await api.platform.getTicketInteractions(selectedTicketId));
-      } catch (error) {
-        console.error('Error loading ticket interactions:', error);
-        setInteractions([]);
-      }
-    };
-
-    void loadInteractions();
-  }, [selectedTicketId]);
+    setInteractionText('');
+    if (selectedTicketId) void refreshInteractions(selectedTicketId, organizationId);
+    return () => { historyContext.current.sequence++; };
+  }, [organizationId, selectedTicketId]);
 
   useEffect(() => {
     const metadata = selectedTicket?.metadata || {};
@@ -244,7 +268,7 @@ export const SupportTicketQueueContent: React.FC<{ organizationId: string }> = (
     try {
       const updated = await api.platform.updateSupportTicket(ticket.id, { status });
       setTickets((previous) => previous.map((item) => (item.id === updated.id ? updated : item)));
-      setInteractions(await api.platform.getTicketInteractions(ticket.id));
+      await refreshInteractions(ticket.id, organizationId);
       if (['resolved', 'closed'].includes(status)) {
         setKnowledgeArticles(await api.platform.getKnowledgeArticles(organizationId));
       }
@@ -261,7 +285,7 @@ export const SupportTicketQueueContent: React.FC<{ organizationId: string }> = (
     try {
       const result=await api.platform.handoffSupportTicket(ticket.id, failedModuleName.trim() || undefined);
       setTickets(previous=>previous.map(item=>item.id===ticket.id ? {...item,status:result.status}:item));
-      try {setInteractions(await api.platform.getTicketInteractions(ticket.id));} catch { /* handoff already committed */ }
+      await refreshInteractions(ticket.id, organizationId);
       showSuccess(result.alreadyLinked ? 'Vínculo já existente' : 'Encaminhado ao desenvolvimento', `Item de backlog ${result.backlogItemId}. Nenhuma notificação externa foi enviada.`);
     } catch (error) {
       showError('Não foi possível confirmar o encaminhamento', `${error instanceof Error ? error.message : 'Falha de comunicação.'} Recarregue o chamado antes de repetir.`);
@@ -281,7 +305,7 @@ export const SupportTicketQueueContent: React.FC<{ organizationId: string }> = (
         },
       });
       setTickets((previous) => previous.map((item) => (item.id === updated.id ? updated : item)));
-      setInteractions(await api.platform.getTicketInteractions(selectedTicket.id));
+      await refreshInteractions(selectedTicket.id, organizationId);
       showSuccess('Módulo vinculado', 'O módulo com falha foi registrado no chamado.');
     } catch (error) {
       console.error('Error saving failed module:', error);
@@ -297,12 +321,15 @@ export const SupportTicketQueueContent: React.FC<{ organizationId: string }> = (
 
     try {
       setSavingInteraction(true);
-      const created = await api.platform.addTicketInteraction(selectedTicketId, {
+      await api.platform.addTicketInteraction(selectedTicketId, {
         content: interactionText.trim(),
         interactionType: 'comment',
       });
-      setInteractions((previous) => [...previous, created]);
-      setInteractionText('');
+      const key = JSON.stringify([organizationId, selectedTicketId]);
+      if (historyContext.current.key === key) {
+        setInteractionText('');
+        await refreshInteractions(selectedTicketId, organizationId);
+      }
       showSuccess('Interação registrada', 'O histórico do chamado foi atualizado.');
     } catch (error) {
       console.error('Error adding ticket interaction:', error);
@@ -444,7 +471,8 @@ export const SupportTicketQueueContent: React.FC<{ organizationId: string }> = (
             </div>
 
             <div className="space-y-4">
-              {catalogState === 'error' && <p role="alert" className="text-sm text-red-700">Clientes ou produtos indisponíveis. A abertura está bloqueada para evitar um chamado sem vínculo; recarregue ou peça acesso à gestão.</p>}
+              {limitedCatalog && <p className="text-sm text-gray-600">Catálogo reduzido de atendimento. Nomes de módulos não estão disponíveis nesta consulta.</p>}
+              {catalogState === 'error' && <p role="alert" className="text-sm text-red-700">Clientes ou produtos indisponíveis. A abertura está bloqueada enquanto os catálogos não puderem ser carregados; recarregue ou peça acesso à gestão.</p>}
               <Input label="Título" value={ticketForm.title} onChange={(e) => setTicketForm({ ...ticketForm, title: e.target.value })} />
               <Select label="Cliente" value={ticketForm.clientId} onChange={(e) => setTicketForm({ ...ticketForm, clientId: e.target.value })} options={clientOptions} placeholder="Selecione" />
               <Select label="Produto" value={ticketForm.productId} onChange={(e) => setTicketForm({ ...ticketForm, productId: e.target.value })} options={productOptions} placeholder="Selecione" />
@@ -600,10 +628,14 @@ export const SupportTicketQueueContent: React.FC<{ organizationId: string }> = (
                 )}
 
                 <div className="max-h-64 space-y-3 overflow-auto pr-1">
-                  {interactions.length === 0 ? (
+                  {!visibleHistory || visibleHistory.state === 'loading' ? (
+                    <p>Carregando histórico...</p>
+                  ) : visibleHistory.state === 'error' ? (
+                    <div role="alert">Não foi possível carregar o histórico. <button type="button" className="underline" onClick={() => selectedTicketId && void refreshInteractions(selectedTicketId, organizationId)}>Tentar novamente</button></div>
+                  ) : visibleHistory.items.length === 0 ? (
                     <p className="text-sm text-gray-500 dark:text-gray-400">Nenhuma interação registrada.</p>
                   ) : (
-                    interactions.map((interaction) => (
+                    visibleHistory.items.map((interaction) => (
                       <div key={interaction.id} className="rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-900/60">
                         <p className="text-sm text-gray-900 dark:text-white">{interaction.content}</p>
                         <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
