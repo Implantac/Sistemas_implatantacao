@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { MessageSquare, Star, TrendingUp, Users, Filter, Search, Eye, CheckCircle, Clock, AlertCircle } from 'lucide-react';
 import { FeedbackForm } from './FeedbackForm';
-import { feedbacks, users } from '../../data/mockData';
 import { Feedback } from '../../types';
 import { useToast } from '../../contexts/ToastContext';
 import { useData } from '../../contexts/DataContext';
@@ -10,7 +9,7 @@ import { Modal } from '../common/Modal';
 
 export const FeedbackManagement: React.FC = () => {
   const { showSuccess, showError, showInfo } = useToast();
-  const { feedbacks: dataFeedbacks, addFeedback, updateFeedback, deleteFeedback } = useData();
+  const { feedbacks: dataFeedbacks, users, addFeedback, updateFeedback, deleteFeedback } = useData();
   const [activeTab, setActiveTab] = useState<'all' | 'satisfaction' | 'bugs' | 'features'>('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -134,13 +133,13 @@ export const FeedbackManagement: React.FC = () => {
 
   const stats = getStats();
 
-  const handleSaveFeedback = (feedbackData: Partial<Feedback>) => {
+  const handleSaveFeedback = async (feedbackData: Partial<Feedback>) => {
     try {
       if (editingFeedback) {
-        updateFeedback(editingFeedback.id, feedbackData);
+        await updateFeedback(editingFeedback.id, feedbackData);
         showSuccess('Feedback atualizado', 'O feedback foi atualizado com sucesso!');
       } else {
-        addFeedback(feedbackData as Omit<Feedback, 'id' | 'createdAt' | 'updatedAt'>);
+        await addFeedback(feedbackData as Omit<Feedback, 'id' | 'createdAt' | 'updatedAt'>);
         showSuccess('Feedback criado', 'O novo feedback foi criado com sucesso!');
       }
       setShowAddModal(false);

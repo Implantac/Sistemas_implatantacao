@@ -5,11 +5,13 @@ import { useCommonShortcuts } from '../../hooks/useKeyboardShortcuts';
 import { useToast } from '../../contexts/ToastContext';
 import { AdvancedTooltip } from '../common/AdvancedTooltip';
 import { ContextMenu } from '../common/ContextMenu';
-import { projects, tasks, risks, kpis, companies } from '../../data/mockData';
 import { useRealTimeData } from '../../hooks/useRealTimeData';
+import { useData } from '../../contexts/DataContext';
+import { formatCurrency, toNumber } from '../../utils/formatters';
 
 export const EnhancedDashboard: React.FC = () => {
   const { showInfo, showSuccess } = useToast();
+  const { companies, projects, risks } = useData();
   const [selectedWidget, setSelectedWidget] = useState<string | null>(null);
   const [dashboardLayout, setDashboardLayout] = useState('executive');
   const [timeRange, setTimeRange] = useState('30days');
@@ -54,7 +56,7 @@ export const EnhancedDashboard: React.FC = () => {
   ];
 
   // Calculate advanced metrics
-  const totalRevenue = companies.reduce((sum, c) => sum + (c.contractData?.value || 0), 0);
+  const totalRevenue = companies.reduce((sum, c) => sum + toNumber(c.contractData?.value), 0);
   const activeProjects = projects.filter(p => p.status === 'in_progress').length;
   const completionRate = projects.length > 0 ? (projects.filter(p => p.status === 'completed').length / projects.length) * 100 : 0;
   const averageProgress = projects.length > 0 ? projects.reduce((sum, p) => sum + p.progress, 0) / projects.length : 0;
@@ -66,7 +68,7 @@ export const EnhancedDashboard: React.FC = () => {
     {
       id: 'revenue',
       title: 'Receita Total',
-      value: `R$ ${(totalRevenue / 1000000).toFixed(1)}M`,
+      value: formatCurrency(totalRevenue),
       change: '+23.5%',
       trend: 'up',
       icon: DollarSign,

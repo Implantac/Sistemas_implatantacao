@@ -8,10 +8,17 @@ import { PageHeader } from '../layout/PageHeader';
 import { EmptyState } from '../common/EmptyState';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { Modal } from '../common/Modal';
+import { isPrivilegedProjectRole } from '../../utils/permissions';
+import { USER_ROLE_OPTIONS, getUserRoleLabel } from '../../utils/userRoles';
 
-export const UserManagement: React.FC = () => {
+interface UserManagementProps {
+  userRole?: User['role'];
+}
+
+export const UserManagement: React.FC<UserManagementProps> = ({ userRole = 'trainee' }) => {
   const { users, companies, addUser, updateUser, deleteUser } = useData();
   const { showSuccess, showError, showInfo } = useToast();
+  const canManage = isPrivilegedProjectRole(userRole);
   const [searchTerm, setSearchTerm] = useState('');
   const [roleFilter, setRoleFilter] = useState<string>('all');
   const [companyFilter, setCompanyFilter] = useState<string>('all');
@@ -37,29 +44,20 @@ export const UserManagement: React.FC = () => {
         return 'bg-blue-100 text-blue-800 border-blue-200';
       case 'consultant':
         return 'bg-green-100 text-green-800 border-green-200';
+      case 'support':
+        return 'bg-cyan-100 text-cyan-800 border-cyan-200';
+      case 'development':
+        return 'bg-indigo-100 text-indigo-800 border-indigo-200';
+      case 'customer_success':
+        return 'bg-teal-100 text-teal-800 border-teal-200';
+      case 'financial':
+        return 'bg-amber-100 text-amber-800 border-amber-200';
       case 'client_director':
         return 'bg-orange-100 text-orange-800 border-orange-200';
       case 'trainee':
         return 'bg-gray-100 text-gray-800 border-gray-200';
       default:
         return 'bg-gray-100 text-gray-800 border-gray-200';
-    }
-  };
-
-  const getRoleLabel = (role: string) => {
-    switch (role) {
-      case 'admin_saas':
-        return 'Admin SaaS';
-      case 'project_manager':
-        return 'Gerente de Projeto';
-      case 'consultant':
-        return 'Consultor';
-      case 'client_director':
-        return 'Diretor Cliente';
-      case 'trainee':
-        return 'Treinando';
-      default:
-        return 'Desconhecido';
     }
   };
 
@@ -115,15 +113,15 @@ export const UserManagement: React.FC = () => {
           { label: 'Dashboard', onClick: () => {} },
           { label: 'Usuários' }
         ]}
-        actions={
-          <button 
+        actions={canManage ? (
+          <button
             onClick={() => setShowAddModal(true)}
             className="bg-accent text-white px-4 py-2 rounded-lg hover:bg-accent-dark transition-colors flex items-center space-x-2"
           >
             <Plus size={20} />
             <span>Novo Usuário</span>
           </button>
-        }
+        ) : undefined}
       />
 
       {/* Stats Cards */}
@@ -197,11 +195,9 @@ export const UserManagement: React.FC = () => {
             className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-accent focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
           >
             <option value="all">Todos os perfis</option>
-            <option value="admin_saas">Admin SaaS</option>
-            <option value="project_manager">Gerente de Projeto</option>
-            <option value="consultant">Consultor</option>
-            <option value="client_director">Diretor Cliente</option>
-            <option value="trainee">Treinando</option>
+            {USER_ROLE_OPTIONS.map((role) => (
+              <option key={role.value} value={role.value}>{role.label}</option>
+            ))}
           </select>
 
           <select
@@ -262,7 +258,7 @@ export const UserManagement: React.FC = () => {
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full border ${getRoleColor(user.role)}`}>
-                      {getRoleLabel(user.role)}
+                      {getUserRoleLabel(user.role)}
                     </span>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
@@ -289,20 +285,24 @@ export const UserManagement: React.FC = () => {
                       >
                         <Eye size={16} />
                       </button>
-                      <button 
-                        onClick={() => handleEditUser(user)}
-                        className="text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200 p-1 rounded"
-                        title="Editar"
-                      >
-                        <Edit size={16} />
-                      </button>
-                      <button 
-                        onClick={() => setShowDeleteConfirm(user.id)}
-                        className="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300 p-1 rounded"
-                        title="Excluir"
-                      >
-                        <Trash2 size={16} />
-                      </button>
+                      {canManage && (
+                        <button
+                          onClick={() => handleEditUser(user)}
+                          className="text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200 p-1 rounded"
+                          title="Editar"
+                        >
+                          <Edit size={16} />
+                        </button>
+                      )}
+                      {canManage && (
+                        <button
+                          onClick={() => setShowDeleteConfirm(user.id)}
+                          className="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300 p-1 rounded"
+                          title="Excluir"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -317,10 +317,10 @@ export const UserManagement: React.FC = () => {
           icon={Users}
           title="Nenhum usuário encontrado"
           description="Tente ajustar os filtros ou adicione um novo usuário"
-          action={{
+          action={canManage ? {
             label: 'Novo Usuário',
             onClick: () => setShowAddModal(true)
-          }}
+          } : undefined}
         />
       )}
 
@@ -346,7 +346,7 @@ export const UserManagement: React.FC = () => {
 
       {/* Delete Confirmation Modal */}
       <ConfirmDialog
-        isOpen={!!showDeleteConfirm}
+        isOpen={canManage && !!showDeleteConfirm}
         title="Confirmar Exclusão"
         message="Tem certeza que deseja excluir este usuário? Esta ação não pode ser desfeita."
         confirmText="Excluir"

@@ -10,6 +10,7 @@ interface ToastContextType {
 }
 
 const ToastContext = createContext<ToastContextType | undefined>(undefined);
+const ENABLE_INFO_TOASTS = false;
 
 export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = useState<ToastProps[]>([]);
@@ -37,6 +38,9 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   };
 
   const showInfo = (title: string, message?: string) => {
+    if (!ENABLE_INFO_TOASTS) {
+      return;
+    }
     showToast({ type: 'info', title, message });
   };
 

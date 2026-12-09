@@ -19,7 +19,7 @@ export function useForm<T extends Record<string, any>>({
   const setValue = useCallback((name: keyof T, value: any) => {
     setValues(prev => ({ ...prev, [name]: value }));
     
-    // Clear error when user starts typing
+    // Limpa o erro quando o usuário começa a digitar
     if (errors[name as string]) {
       setErrors(prev => ({ ...prev, [name]: '' }));
     }
@@ -40,7 +40,7 @@ export function useForm<T extends Record<string, any>>({
     const formErrors = validateForm();
     setErrors(formErrors);
     
-    // Mark all fields as touched
+    // Marca todos os campos como tocados
     const allTouched = Object.keys(values).reduce((acc, key) => {
       acc[key] = true;
       return acc;

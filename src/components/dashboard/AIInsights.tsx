@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Brain, TrendingUp, AlertTriangle, Target, Lightbulb, Zap, BarChart3, Users } from 'lucide-react';
 import { useToast } from '../../contexts/ToastContext';
-import { projects, tasks, risks } from '../../data/mockData';
+import { useData } from '../../contexts/DataContext';
 
 interface AIInsight {
   id: string;
@@ -17,6 +17,7 @@ interface AIInsight {
 
 export const AIInsights: React.FC = () => {
   const { showInfo } = useToast();
+  const { projects, tasks, risks } = useData();
   const [insights, setInsights] = useState<AIInsight[]>([]);
 
   useEffect(() => {

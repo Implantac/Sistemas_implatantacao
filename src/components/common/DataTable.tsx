@@ -11,16 +11,16 @@ interface Column {
   key: string;
   label: string;
   sortable?: boolean;
-  render?: (value: unknown, row: Record<string, unknown>) => React.ReactNode;
+  render?: (value: unknown, row: any) => React.ReactNode;
 }
 
 interface DataTableProps {
-  data: Record<string, unknown>[];
+  data: any[];
   columns: Column[];
   searchable?: boolean;
   searchPlaceholder?: string;
   itemsPerPage?: number;
-  onRowClick?: (row: Record<string, unknown>) => void;
+  onRowClick?: (row: any) => void;
   loading?: boolean;
   exportable?: boolean;
   onExport?: () => void;
@@ -30,7 +30,7 @@ interface DataTableProps {
   bulkActions?: Array<{
     id: string;
     label: string;
-    icon: React.ComponentType<{ size?: number; className?: string }>;
+    icon: React.ComponentType<{ size?: string | number; className?: string }>;
     variant: 'primary' | 'secondary' | 'danger';
   }>;
   onBulkAction?: (actionId: string, selectedIds: string[]) => void;
@@ -81,11 +81,20 @@ export const DataTable: React.FC<DataTableProps> = ({
     return [...filteredData].sort((a, b) => {
       const aValue = a[sortConfig.key];
       const bValue = b[sortConfig.key];
+      const normalizeValue = (value: unknown): string | number => {
+        if (typeof value === 'number') return value;
+        if (typeof value === 'string') return value.toLowerCase();
+        if (value instanceof Date) return value.getTime();
+        if (value == null) return '';
+        return String(value).toLowerCase();
+      };
+      const normalizedA = normalizeValue(aValue);
+      const normalizedB = normalizeValue(bValue);
 
-      if (aValue < bValue) {
+      if (normalizedA < normalizedB) {
         return sortConfig.direction === 'asc' ? -1 : 1;
       }
-      if (aValue > bValue) {
+      if (normalizedA > normalizedB) {
         return sortConfig.direction === 'asc' ? 1 : -1;
       }
       return 0;

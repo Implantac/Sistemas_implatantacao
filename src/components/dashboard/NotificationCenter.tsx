@@ -1,14 +1,13 @@
 import React, { useState } from 'react';
 import { Bell, CheckCircle, AlertTriangle, Info, X } from 'lucide-react';
-import { notifications as mockNotifications } from '../../data/mockData';
 import { useData } from '../../contexts/DataContext';
 
 export const NotificationCenter: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
-  const { notifications, markNotificationAsRead } = useData();
+  const { notifications, notificationsLoadError, loading, refreshData, markNotificationAsRead } = useData();
 
-  const allNotifications = [...notifications, ...mockNotifications];
+  const allNotifications = notifications;
   const unreadCount = allNotifications.filter(n => !n.isRead).length;
 
   const filteredNotifications = allNotifications.filter(notification => 
@@ -95,7 +94,11 @@ export const NotificationCenter: React.FC = () => {
 
             {/* Notifications List */}
             <div className="max-h-80 overflow-y-auto">
-              {filteredNotifications.length === 0 ? (
+              {loading ? (
+                <p className="p-6 text-sm text-gray-500">Carregando notificações...</p>
+              ) : notificationsLoadError ? (
+                <div role="alert" className="p-6 text-sm text-red-700">Não foi possível carregar as notificações. <button className="underline" onClick={() => void refreshData()}>Tentar novamente</button></div>
+              ) : filteredNotifications.length === 0 ? (
                 <div className="p-8 text-center">
                   <Bell className="mx-auto h-12 w-12 text-gray-400 mb-4" />
                   <p className="text-gray-500 dark:text-gray-400">Nenhuma notificação</p>

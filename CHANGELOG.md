@@ -54,6 +54,12 @@ Todas as alterações notáveis neste projeto serão documentadas neste arquivo.
 - Sanitização de dados
 - Logs de auditoria
 
+## [unreleased] - 2026-02-25
+
+### 🧹 Remoção de dados mock
+- Removidos arquivos de teste e mocks que estavam no repositório (test-*.json, test-*.js, login-data.json, uploads de teste). Limpeza aplicada para preparar código para PR de produção.
+
+
 ## Próximas Versões
 
 ### [1.1.0] - Planejado

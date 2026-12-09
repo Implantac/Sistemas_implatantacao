@@ -11,6 +11,17 @@ node_modules
 dist
 dist-ssr
 *.local
+coverage
+backups/
+*.dump
+
+# Generated command outputs
+build-output*.txt
+nest-build.txt
+test-output*.txt
+test-backend-*.txt
+tsc-*.txt
+temp_*.png
 
 # Editor directories and files
 .vscode/*
@@ -23,3 +34,6 @@ dist-ssr
 *.sln
 *.sw?
 .env
+
+# Private local document files (sensitive; backed up separately)
+private-storage/

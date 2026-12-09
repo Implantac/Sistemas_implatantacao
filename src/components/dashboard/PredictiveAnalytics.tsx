@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { TrendingUp, Target, AlertTriangle, BarChart3, Calendar, DollarSign, Users, Activity } from 'lucide-react';
-import { projects, tasks } from '../../data/mockData';
+import { useData } from '../../contexts/DataContext';
+import { toNumber } from '../../utils/formatters';
 
 interface Prediction {
   metric: string;
@@ -13,11 +14,22 @@ interface Prediction {
 }
 
 export const PredictiveAnalytics: React.FC = () => {
+  const { projects } = useData();
+  const completedRate = projects.length > 0
+    ? Math.round((projects.filter(p => p.status === 'completed').length / projects.length) * 100)
+    : 0;
+  const totalSpent = projects.reduce((sum, p) => sum + toNumber(p.spent), 0);
+  const totalBudget = projects.reduce((sum, p) => sum + toNumber(p.budget), 0);
+  const budgetUsage = totalBudget > 0 ? Math.round((totalSpent / totalBudget) * 100) : 0;
+  const averageProgress = projects.length > 0
+    ? Math.round(projects.reduce((sum, p) => sum + p.progress, 0) / projects.length)
+    : 0;
+
   const [predictions] = useState<Prediction[]>([
     {
       metric: 'Taxa de Conclusão de Projetos',
-      currentValue: Math.round((projects.filter(p => p.status === 'completed').length / projects.length) * 100),
-      predictedValue: Math.round((projects.filter(p => p.status === 'completed').length / projects.length) * 100) + 7,
+      currentValue: completedRate,
+      predictedValue: completedRate + 7,
       confidence: 87,
       timeframe: '30 dias',
       trend: 'up',
@@ -25,8 +37,8 @@ export const PredictiveAnalytics: React.FC = () => {
     },
     {
       metric: 'Utilização de Orçamento',
-      currentValue: Math.round((projects.reduce((sum, p) => sum + p.spent, 0) / projects.reduce((sum, p) => sum + p.budget, 0)) * 100),
-      predictedValue: Math.round((projects.reduce((sum, p) => sum + p.spent, 0) / projects.reduce((sum, p) => sum + p.budget, 0)) * 100) + 16,
+      currentValue: budgetUsage,
+      predictedValue: budgetUsage + 16,
       confidence: 92,
       timeframe: '60 dias',
       trend: 'up',
@@ -43,8 +55,8 @@ export const PredictiveAnalytics: React.FC = () => {
     },
     {
       metric: 'Tempo Médio de Entrega',
-      currentValue: Math.round(projects.reduce((sum, p) => sum + p.progress, 0) / projects.length),
-      predictedValue: Math.round(projects.reduce((sum, p) => sum + p.progress, 0) / projects.length) - 7,
+      currentValue: averageProgress,
+      predictedValue: averageProgress - 7,
       confidence: 83,
       timeframe: '45 dias',
       trend: 'down',

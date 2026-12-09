@@ -7,7 +7,7 @@ interface PerformanceMetric {
   unit: string;
   status: 'good' | 'warning' | 'critical';
   threshold: { warning: number; critical: number };
-  icon: React.ComponentType<{ size?: number; className?: string }>;
+  icon: React.ComponentType<{ size?: string | number; className?: string }>;
 }
 
 export const PerformanceMonitor: React.FC = () => {

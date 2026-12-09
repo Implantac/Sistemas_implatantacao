@@ -18,6 +18,7 @@ export const TaskManagement: React.FC = () => {
   const [showFilters, setShowFilters] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
+  const [saving, setSaving] = useState(false);
 
   React.useEffect(() => {
     setFilteredTasks(tasks);
@@ -60,6 +61,8 @@ export const TaskManagement: React.FC = () => {
   };
 
   const handleSaveTask = async (taskData: Partial<Task>) => {
+    if (saving) return;
+    setSaving(true);
     try {
       if (editingTask) {
         await updateTask(editingTask.id, taskData);
@@ -72,8 +75,8 @@ export const TaskManagement: React.FC = () => {
       setEditingTask(null);
     } catch (error) {
       console.error('Error saving task:', error);
-      showError('Erro', 'Ocorreu um erro ao salvar a tarefa. Tente novamente.');
-    }
+      showError('Erro ao salvar tarefa', error instanceof Error ? error.message : 'Não foi possível salvar a tarefa.');
+    } finally { setSaving(false); }
   };
 
   const handleEditTask = (task: Task) => {
@@ -87,7 +90,7 @@ export const TaskManagement: React.FC = () => {
       showSuccess('Tarefa excluída', 'A tarefa foi excluída com sucesso!');
     } catch (error) {
       console.error('Error deleting task:', error);
-      showError('Erro', 'Ocorreu um erro ao excluir a tarefa. Tente novamente.');
+      showError('Erro ao excluir tarefa', error instanceof Error ? error.message : 'Não foi possível excluir a tarefa.');
     }
   };
 
@@ -198,6 +201,7 @@ export const TaskManagement: React.FC = () => {
       >
         <TaskForm
           task={editingTask || undefined}
+          saving={saving}
           onSave={handleSaveTask}
           onCancel={() => {
             setShowAddModal(false);

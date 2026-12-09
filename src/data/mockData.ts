@@ -1,6 +1,6 @@
 import { Company, User, Project, Task, Risk, Message, KPI, TrainingModule, AuditLog, Feedback, Notification } from '../types';
 
-// Companies (Multi-tenant)
+// Empresas (multi-tenant)
 export const companies: Company[] = [
   {
     id: '1',
@@ -48,7 +48,7 @@ export const companies: Company[] = [
   }
 ];
 
-// Current user (Admin SaaS)
+// Usuário atual (Admin SaaS)
 export let currentUser: User = {
   id: '1',
   name: 'Maria Silva',
@@ -63,7 +63,7 @@ export let currentUser: User = {
   updatedAt: '2024-03-10T08:30:00Z'
 };
 
-// Users from different companies
+// Usuários de empresas diferentes
 export const users: User[] = [
   currentUser,
   {
@@ -442,6 +442,7 @@ export const trainingModules: TrainingModule[] = [
   {
     id: '1',
     title: 'Introdução ao Sistema ERP',
+    module: 'Comercial',
     description: 'Módulo introdutório sobre conceitos básicos do ERP',
     type: 'video',
     content: 'https://example.com/video1',
@@ -456,6 +457,7 @@ export const trainingModules: TrainingModule[] = [
   {
     id: '2',
     title: 'Módulo Financeiro - Básico',
+    module: 'Faturamento',
     description: 'Treinamento básico do módulo financeiro',
     type: 'interactive',
     content: 'Conteúdo interativo sobre o módulo financeiro',
@@ -470,6 +472,7 @@ export const trainingModules: TrainingModule[] = [
   {
     id: '3',
     title: 'Avaliação Final',
+    module: 'Comercial',
     description: 'Teste de conhecimento sobre o sistema',
     type: 'quiz',
     content: 'Quiz com 20 questões sobre o sistema ERP',
@@ -488,6 +491,7 @@ export const auditLogs: AuditLog[] = [
     id: '1',
     userId: '1',
     companyId: '1',
+    organizationId: '1',
     action: 'task.update',
     resource: 'task',
     resourceId: '1',
@@ -504,6 +508,7 @@ export const auditLogs: AuditLog[] = [
     id: '2',
     userId: '2',
     companyId: '1',
+    organizationId: '1',
     action: 'message.send',
     resource: 'message',
     resourceId: '1',

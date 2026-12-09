@@ -44,14 +44,14 @@ export const useWebSocket = (options: UseWebSocketOptions = {}) => {
     setConnectionStatus('connecting');
     
     try {
-      // Simulate WebSocket connection for demo
+      // Simula a conexão WebSocket para demonstração
       setTimeout(() => {
         setIsConnected(true);
         setConnectionStatus('connected');
         reconnectCountRef.current = 0;
         onConnect?.();
         
-        // Simulate receiving messages
+        // Simula o recebimento de mensagens
         const messageInterval = setInterval(() => {
           if (Math.random() > 0.7) {
             const message: WebSocketMessage = {
@@ -101,7 +101,7 @@ export const useWebSocket = (options: UseWebSocketOptions = {}) => {
 
   const sendMessage = (message: any) => {
     if (isConnected) {
-      // Simulate sending message
+      // Simula o envio de mensagem
       console.log('Sending message:', message);
       return true;
     }

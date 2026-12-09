@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { BarChart3, PieChart, TrendingUp, Filter, Download, RefreshCw, Eye, Target } from 'lucide-react';
 import { useToast } from '../../contexts/ToastContext';
-import { projects, companies } from '../../data/mockData';
+import { useData } from '../../contexts/DataContext';
+import { formatCurrency, toNumber } from '../../utils/formatters';
 
 interface ChartData {
   id: string;
@@ -13,9 +14,12 @@ interface ChartData {
 
 export const BusinessIntelligence: React.FC = () => {
   const { showInfo, showSuccess } = useToast();
+  const { projects, companies } = useData();
   const [selectedChart, setSelectedChart] = useState('revenue');
   const [timeRange, setTimeRange] = useState('6months');
   const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const totalRevenue = companies.reduce((sum, c) => sum + toNumber(c.contractData?.value), 0);
 
   const charts: ChartData[] = [
     {
@@ -24,7 +28,7 @@ export const BusinessIntelligence: React.FC = () => {
       type: 'bar',
       data: generateRevenueData(),
       insights: [
-        `Receita total atual: R$ ${companies.reduce((sum, c) => sum + (c.contractData?.value || 0), 0).toLocaleString('pt-BR')}`,
+        `Receita total atual: ${formatCurrency(totalRevenue)}`,
         `${projects.filter(p => p.status === 'completed').length} projetos concluídos`,
         `${companies.filter(c => c.contractData?.status === 'active').length} contratos ativos`
       ]
@@ -69,7 +73,7 @@ export const BusinessIntelligence: React.FC = () => {
 
   function generateRevenueData() {
     const months = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun'];
-    const baseValue = companies.reduce((sum, c) => sum + (c.contractData?.value || 0), 0) / 6;
+    const baseValue = totalRevenue / 6;
     
     return months.map((month, index) => ({
       month,

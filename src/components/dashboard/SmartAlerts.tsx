@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { AlertTriangle, CheckCircle, Info, Clock, Brain, Target, TrendingUp, Users } from 'lucide-react';
 import { useToast } from '../../contexts/ToastContext';
-import { projects, tasks, risks } from '../../data/mockData';
+import { useData } from '../../contexts/DataContext';
 
 interface SmartAlert {
   id: string;
@@ -21,6 +21,7 @@ interface SmartAlert {
 
 export const SmartAlerts: React.FC = () => {
   const { showSuccess, showInfo } = useToast();
+  const { projects, tasks, risks } = useData();
   const [alerts, setAlerts] = useState<SmartAlert[]>([]);
   const [filter, setFilter] = useState<'all' | 'critical' | 'ai' | 'actionable'>('all');
   const [alertCounter, setAlertCounter] = useState(0);

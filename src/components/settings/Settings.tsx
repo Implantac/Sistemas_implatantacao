@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Settings as SettingsIcon, Bell, Shield, Database, Mail, Palette, Globe, Save } from 'lucide-react';
 import { useToast } from '../../contexts/ToastContext';
 import { PageHeader } from '../layout/PageHeader';
 
 export const Settings: React.FC = () => {
+  const SETTINGS_STORAGE_KEY = 'appSettings';
   const { showSuccess } = useToast();
   const [activeTab, setActiveTab] = useState('general');
   const [settings, setSettings] = useState({
@@ -45,7 +46,23 @@ export const Settings: React.FC = () => {
     }));
   };
 
+  useEffect(() => {
+    const stored = localStorage.getItem(SETTINGS_STORAGE_KEY);
+    if (!stored) return;
+
+    try {
+      const parsed = JSON.parse(stored);
+      setSettings((prev) => ({
+        ...prev,
+        ...parsed
+      }));
+    } catch {
+      // Ignore invalid persisted settings
+    }
+  }, []);
+
   const saveSettings = () => {
+    localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
     showSuccess('Configurações Salvas', 'Suas configurações foram salvas com sucesso!');
   };
 

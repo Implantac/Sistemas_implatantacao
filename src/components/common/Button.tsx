@@ -2,10 +2,10 @@ import React from 'react';
 import { Loader2 } from 'lucide-react';
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'danger' | 'success' | 'warning' | 'ghost';
+  variant?: 'primary' | 'secondary' | 'danger' | 'success' | 'warning' | 'ghost' | 'outline';
   size?: 'sm' | 'md' | 'lg';
   loading?: boolean;
-  icon?: React.ComponentType<{ size?: number; className?: string }>;
+  icon?: React.ComponentType<{ size?: string | number; className?: string }>;
   children: React.ReactNode;
 }
 
@@ -22,6 +22,7 @@ export const Button: React.FC<ButtonProps> = ({
   const getVariantClasses = () => {
     switch (variant) {
       case 'secondary':
+      case 'outline':
         return 'bg-white text-gray-800 border-2 border-gray-300 hover:bg-gray-50 hover:border-gray-400 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-600 dark:hover:bg-gray-600 dark:hover:border-gray-500 shadow-md hover:shadow-lg dark:shadow-xl';
       case 'danger':
         return 'bg-gradient-to-r from-danger to-danger-dark text-white hover:from-danger-dark hover:to-danger dark:from-danger-dark dark:to-danger dark:hover:from-danger dark:hover:to-danger-light shadow-md hover:shadow-lg dark:shadow-xl';

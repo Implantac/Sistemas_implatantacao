@@ -4,7 +4,7 @@ import { Trash2, Archive, Download } from 'lucide-react';
 interface BulkAction {
   id: string;
   label: string;
-  icon: React.ComponentType<{ size?: number; className?: string }>;
+  icon: React.ComponentType<{ size?: string | number; className?: string }>;
   variant: 'primary' | 'secondary' | 'danger';
 }
 

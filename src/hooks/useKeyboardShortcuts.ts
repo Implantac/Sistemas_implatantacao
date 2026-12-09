@@ -37,7 +37,7 @@ export const useKeyboardShortcuts = (shortcuts: KeyboardShortcut[]) => {
   return shortcuts;
 };
 
-// Common shortcuts for the application
+// Atalhos comuns da aplicação
 export const useCommonShortcuts = (actions: {
   onSearch?: () => void;
   onNewProject?: () => void;

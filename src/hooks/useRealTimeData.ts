@@ -39,7 +39,7 @@ export const useRealTimeData = () => {
       }));
     }, 2000);
 
-    // Simulate connection status
+    // Simula o status da conexão
     const connectionInterval = setInterval(() => {
       setIsConnected(Math.random() > 0.05); // 95% uptime
     }, 10000);

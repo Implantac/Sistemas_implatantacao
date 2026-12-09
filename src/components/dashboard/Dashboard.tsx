@@ -1,74 +1,102 @@
-import React, { useState, useEffect } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { StatsCard } from './StatsCard';
 import { ProjectOverview } from './ProjectOverview';
 import { TasksSummary } from './TasksSummary';
 import { RisksSummary } from './RisksSummary';
 import { RecentActivity } from './RecentActivity';
 import { QuickActions } from './QuickActions';
-import { PerformanceChart } from './PerformanceChart';
 import { TeamProductivity } from './TeamProductivity';
-import { AdvancedAnalytics } from './AdvancedAnalytics';
-import { RealTimeMonitor } from './RealTimeMonitor';
-import { SystemHealth } from './SystemHealth';
-import { KanbanBoard } from './KanbanBoard';
-import { Calendar } from './Calendar';
-import { TimeTracking } from './TimeTracking';
-import { DocumentManager } from './DocumentManager';
-import { WorkflowAutomation } from './WorkflowAutomation';
-import { IntegrationHub } from './IntegrationHub';
-import { AIInsights } from './AIInsights';
-import { PredictiveAnalytics } from './PredictiveAnalytics';
-import { BusinessIntelligence } from './BusinessIntelligence';
-import { ComplianceMonitor } from './ComplianceMonitor';
-import { ResourceOptimization } from './ResourceOptimization';
-import { ExecutiveSummary } from './ExecutiveSummary';
-import { StrategicPlanning } from './StrategicPlanning';
-import { PerformanceMetrics } from './PerformanceMetrics';
-import { AdvancedReporting } from './AdvancedReporting';
-import { SecurityCenter } from './SecurityCenter';
-import { DataVisualization } from './DataVisualization';
-import { AdvancedSearch } from './AdvancedSearch';
-import { BulkOperations } from './BulkOperations';
-import { SmartNotifications } from './SmartNotifications';
-import { GlobalCommandCenter } from './GlobalCommandCenter';
-import { ExecutiveInsights } from './ExecutiveInsights';
-import { MarketIntelligence } from './MarketIntelligence';
-import { AdvancedDashboard } from './AdvancedDashboard';
-import { EnterpriseFeatures } from './EnterpriseFeatures';
-import { NotificationCenter } from './NotificationCenter';
-import SystemSettings from '../settings/SystemSettings';
-import AutomationCenter from '../automation/AutomationCenter';
-import PerformanceMonitor from '../performance/PerformanceMonitor';
-import { projects, tasks, risks, kpis } from '../../data/mockData';
-import { Folder, SquareCheck as CheckSquare, TriangleAlert as AlertTriangle, TrendingUp, RefreshCw, Activity, ChartBar as BarChart3, Calendar as CalendarIcon, Users, DollarSign, Zap, Settings, Shield, FileText, Crown } from 'lucide-react';
+import { Folder, SquareCheck as CheckSquare, TriangleAlert as AlertTriangle, TrendingUp, RefreshCw, Activity, ChartBar as BarChart3, Users, Zap, Settings, Shield, FileText, Crown } from 'lucide-react';
 import { useToast } from '../../contexts/ToastContext';
 import { useData } from '../../contexts/DataContext';
+import type { AppUserRole } from '../../utils/userRoles';
+import { DashboardMetricsPanel } from '../../modules/dashboard/components/DashboardMetricsPanel';
+import { ClientsListPanel } from '../../modules/dashboard/components/ClientsListPanel';
+import { useTenantAccess } from '../../hooks/useTenantAccess';
 import { useRealTimeData } from '../../hooks/useRealTimeData';
-import { useNotifications } from '../../hooks/useNotifications';
+import { canViewProjectFinancials } from '../../utils/permissions';
+import { toNumber } from '../../utils/formatters';
 
-// Import new enhanced components
-import { EnhancedDashboard } from './EnhancedDashboard';
-import { AIAssistant } from './AIAssistant';
-import { AdvancedMetrics } from './AdvancedMetrics';
-import { SmartAlerts } from './SmartAlerts';
+const AdvancedAnalytics = lazy(() => import('./AdvancedAnalytics').then((module) => ({ default: module.AdvancedAnalytics })));
+const RealTimeMonitor = lazy(() => import('./RealTimeMonitor').then((module) => ({ default: module.RealTimeMonitor })));
+const SystemHealth = lazy(() => import('./SystemHealth').then((module) => ({ default: module.SystemHealth })));
+const KanbanBoard = lazy(() => import('./KanbanBoard').then((module) => ({ default: module.KanbanBoard })));
+const Calendar = lazy(() => import('./Calendar').then((module) => ({ default: module.Calendar })));
+const TimeTracking = lazy(() => import('./TimeTracking').then((module) => ({ default: module.TimeTracking })));
+const DocumentManager = lazy(() => import('./DocumentManager').then((module) => ({ default: module.DocumentManager })));
+const WorkflowAutomation = lazy(() => import('./WorkflowAutomation').then((module) => ({ default: module.WorkflowAutomation })));
+const IntegrationHub = lazy(() => import('./IntegrationHub').then((module) => ({ default: module.IntegrationHub })));
+const AIInsights = lazy(() => import('./AIInsights').then((module) => ({ default: module.AIInsights })));
+const PredictiveAnalytics = lazy(() => import('./PredictiveAnalytics').then((module) => ({ default: module.PredictiveAnalytics })));
+const BusinessIntelligence = lazy(() => import('./BusinessIntelligence').then((module) => ({ default: module.BusinessIntelligence })));
+const ComplianceMonitor = lazy(() => import('./ComplianceMonitor').then((module) => ({ default: module.ComplianceMonitor })));
+const ResourceOptimization = lazy(() => import('./ResourceOptimization').then((module) => ({ default: module.ResourceOptimization })));
+const ExecutiveSummary = lazy(() => import('./ExecutiveSummary').then((module) => ({ default: module.ExecutiveSummary })));
+const ExecutiveRadar = lazy(() => import('./ExecutiveRadar').then((module) => ({ default: module.ExecutiveRadar })));
+const StrategicPlanning = lazy(() => import('./StrategicPlanning').then((module) => ({ default: module.StrategicPlanning })));
+const PerformanceMetrics = lazy(() => import('./PerformanceMetrics').then((module) => ({ default: module.PerformanceMetrics })));
+const AdvancedReporting = lazy(() => import('./AdvancedReporting').then((module) => ({ default: module.AdvancedReporting })));
+const SecurityCenter = lazy(() => import('./SecurityCenter').then((module) => ({ default: module.SecurityCenter })));
+const DataVisualization = lazy(() => import('./DataVisualization').then((module) => ({ default: module.DataVisualization })));
+const AdvancedSearch = lazy(() => import('./AdvancedSearch').then((module) => ({ default: module.AdvancedSearch })));
+const GlobalCommandCenter = lazy(() => import('./GlobalCommandCenter').then((module) => ({ default: module.GlobalCommandCenter })));
+const ExecutiveInsights = lazy(() => import('./ExecutiveInsights').then((module) => ({ default: module.ExecutiveInsights })));
+const MarketIntelligence = lazy(() => import('./MarketIntelligence').then((module) => ({ default: module.MarketIntelligence })));
+const AdvancedDashboard = lazy(() => import('./AdvancedDashboard').then((module) => ({ default: module.AdvancedDashboard })));
+const EnterpriseFeatures = lazy(() => import('./EnterpriseFeatures').then((module) => ({ default: module.EnterpriseFeatures })));
+const EnhancedDashboard = lazy(() => import('./EnhancedDashboard').then((module) => ({ default: module.EnhancedDashboard })));
+const AIAssistant = lazy(() => import('./AIAssistant').then((module) => ({ default: module.AIAssistant })));
+const AdvancedMetrics = lazy(() => import('./AdvancedMetrics').then((module) => ({ default: module.AdvancedMetrics })));
+const SmartAlerts = lazy(() => import('./SmartAlerts').then((module) => ({ default: module.SmartAlerts })));
+const SystemSettings = lazy(() => import('../settings/SystemSettings'));
+const AutomationCenter = lazy(() => import('../automation/AutomationCenter'));
+const PerformanceMonitor = lazy(() => import('../performance/PerformanceMonitor'));
+const AuditLogs = lazy(() => import('../audit/AuditLogs').then((module) => ({ default: module.AuditLogs })));
+const UserManagement = lazy(() => import('../users/UserManagement').then((module) => ({ default: module.UserManagement })));
 
-export const Dashboard: React.FC = () => {
+interface DashboardProps {
+  userRole?: AppUserRole;
+}
+
+export const Dashboard: React.FC<DashboardProps> = ({ userRole = 'trainee' }) => {
   const { showSuccess, showInfo } = useToast();
-  const { } = useData();
-  const { notifications, unreadCount } = useNotifications();
+  const { projects, tasks, risks } = useData();
   const { metrics: realTimeData, isConnected, healthStatus } = useRealTimeData();
+  const { access: tenantAccess, loading: _tenantLoading } = useTenantAccess();
+  const activeOrganization = (tenantAccess as any)?.activeOrganization;
+  const canSeeProjectFinancials = canViewProjectFinancials(userRole);
   const [refreshing, setRefreshing] = useState(false);
   const [timeRange, setTimeRange] = useState('7days');
   const [selectedMetric, setSelectedMetric] = useState('all');
   const [showAdvancedSearch, setShowAdvancedSearch] = useState(false);
   const [selectedItems, setSelectedItems] = useState<string[]>([]);
-  const [dashboardMode, setDashboardMode] = useState<'standard' | 'enhanced' | 'executive'>('enhanced');
+  const [dashboardMode, setDashboardMode] = useState<'standard' | 'enhanced' | 'executive'>(
+    canSeeProjectFinancials ? 'enhanced' : 'standard'
+  );
   const [isLoading, setIsLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('overview');
 
+  const sectionFallback = (
+    <div className="min-h-[160px] rounded-2xl border border-gray-200/50 bg-white/60 p-6 text-sm text-gray-500 dark:border-gray-700/50 dark:bg-gray-800/60 dark:text-gray-400">
+      Carregando modulo...
+    </div>
+  );
+
+  useEffect(() => {
+    if (!canSeeProjectFinancials && dashboardMode !== 'standard') {
+      setDashboardMode('standard');
+    }
+  }, [canSeeProjectFinancials, dashboardMode]);
+
+  useEffect(() => {
+    if (!canSeeProjectFinancials && activeTab === 'projects') {
+      setActiveTab('overview');
+    }
+  }, [canSeeProjectFinancials, activeTab]);
+
   const tabs = [
     { id: 'overview', label: 'Visão Geral', icon: BarChart3 },
-    { id: 'projects', label: 'Projetos', icon: Folder },
+    ...(canSeeProjectFinancials ? [{ id: 'projects', label: 'Projetos', icon: Folder }] : []),
     { id: 'tasks', label: 'Tarefas', icon: CheckSquare },
     { id: 'risks', label: 'Riscos', icon: AlertTriangle },
     { id: 'security', label: 'Segurança', icon: Shield },
@@ -120,12 +148,47 @@ export const Dashboard: React.FC = () => {
   };
 
   // Calculate advanced metrics
-  const totalBudget = projects.reduce((sum, project) => sum + project.budget, 0);
-  const totalSpent = projects.reduce((sum, project) => sum + project.spent, 0);
-  const budgetUtilization = (totalSpent / totalBudget) * 100;
-  const averageProgress = projects.reduce((sum, project) => sum + project.progress, 0) / projects.length;
+  const totalBudget = projects.reduce((sum, project) => sum + toNumber(project.budget), 0);
+  const totalSpent = projects.reduce((sum, project) => sum + toNumber(project.spent), 0);
+  const budgetUtilization = totalBudget > 0 ? (totalSpent / totalBudget) * 100 : 0;
+  const averageProgress = projects.length > 0 ? projects.reduce((sum, project) => sum + project.progress, 0) / projects.length : 0;
   const overdueTasks = tasks.filter(task => new Date(task.dueDate) < new Date() && task.status !== 'completed').length;
   const criticalRisks = risks.filter(risk => risk.level === 'critical' && risk.status !== 'resolved').length;
+  const kpis = [
+    {
+      title: 'Projetos Ativos',
+      value: projects.filter((project) => project.status === 'in_progress').length,
+      unit: '',
+      trend: 'up' as const,
+      change: 0,
+      period: 'atual'
+    },
+    {
+      title: 'Tarefas Concluídas',
+      value: tasks.filter((task) => task.status === 'completed').length,
+      unit: '',
+      trend: 'up' as const,
+      change: 0,
+      period: 'atual'
+    },
+    {
+      title: 'Riscos Críticos',
+      value: criticalRisks,
+      unit: '',
+      trend: criticalRisks > 0 ? ('down' as const) : ('stable' as const),
+      change: 0,
+      period: 'atual'
+    },
+    ...(canSeeProjectFinancials ? [{
+      title: 'Aderência ao Orçamento',
+      value: totalBudget > 0 ? Math.max(0, Math.round(100 - budgetUtilization)) : 0,
+      unit: '%',
+      trend: budgetUtilization <= 100 ? ('up' as const) : ('down' as const),
+      change: 0,
+      target: 100,
+      period: 'atual'
+    }] : [])
+  ];
 
   // Render different dashboard modes
   if (dashboardMode === 'enhanced') {
@@ -148,16 +211,18 @@ export const Dashboard: React.FC = () => {
               className="px-4 py-2 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-accent focus:border-transparent shadow-lg"
             >
               <option value="standard">📊 Padrão</option>
-              <option value="enhanced">🧠 Inteligente</option>
-              <option value="executive">👑 Executivo</option>
+              {canSeeProjectFinancials && <option value="enhanced">🧠 Inteligente</option>}
+              {canSeeProjectFinancials && <option value="executive">👑 Executivo</option>}
             </select>
           </div>
         </div>
         
-        <EnhancedDashboard />
-        <AdvancedMetrics />
-        <SmartAlerts />
-        <AIAssistant />
+        <Suspense fallback={sectionFallback}>
+          <EnhancedDashboard />
+          <AdvancedMetrics />
+          <SmartAlerts />
+          <AIAssistant />
+        </Suspense>
       </div>
     );
   }
@@ -182,17 +247,20 @@ export const Dashboard: React.FC = () => {
               className="px-4 py-2 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-accent focus:border-transparent shadow-lg"
             >
               <option value="standard">📊 Padrão</option>
-              <option value="enhanced">🧠 Inteligente</option>
-              <option value="executive">👑 Executivo</option>
+              {canSeeProjectFinancials && <option value="enhanced">🧠 Inteligente</option>}
+              {canSeeProjectFinancials && <option value="executive">👑 Executivo</option>}
             </select>
           </div>
         </div>
         
-        <ExecutiveSummary />
-        <AdvancedDashboard />
-        <ExecutiveInsights />
-        <MarketIntelligence />
-        <AIAssistant />
+        <Suspense fallback={sectionFallback}>
+          <ExecutiveRadar />
+          <ExecutiveSummary />
+          <AdvancedDashboard />
+          <ExecutiveInsights />
+          <MarketIntelligence />
+          <AIAssistant />
+        </Suspense>
       </div>
     );
   }
@@ -210,8 +278,8 @@ export const Dashboard: React.FC = () => {
           className="px-4 py-2 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-accent focus:border-transparent"
         >
           <option value="standard">Padrão</option>
-          <option value="enhanced">Inteligente</option>
-          <option value="executive">Executivo</option>
+          {canSeeProjectFinancials && <option value="enhanced">Inteligente</option>}
+          {canSeeProjectFinancials && <option value="executive">Executivo</option>}
         </select>
       </div>
 
@@ -401,114 +469,167 @@ export const Dashboard: React.FC = () => {
 
             {/* Advanced Analytics Section */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
-              <div className="md:col-span-2">
-                <AdvancedAnalytics />
+              <div className="md:col-span-1">
+                <DashboardMetricsPanel tenantAccess={tenantAccess} activeOrganization={activeOrganization} />
+                <div className="mt-4" />
               </div>
-              <div>
+              {canSeeProjectFinancials && (
+                <div className="md:col-span-2">
+                  <Suspense fallback={sectionFallback}>
+                    <AdvancedAnalytics />
+                  </Suspense>
+                </div>
+              )}
+              <div className={canSeeProjectFinancials ? '' : 'md:col-span-3'}>
                 <TeamProductivity />
               </div>
             </div>
 
             {/* Real-time Monitoring */}
             <div className="animate-slideInFromBottom">
-              <RealTimeMonitor />
+              <Suspense fallback={sectionFallback}>
+                <RealTimeMonitor />
+              </Suspense>
             </div>
 
             {/* System Health Monitoring */}
             <div className="animate-slideInFromLeft">
-              <SystemHealth />
+              <Suspense fallback={sectionFallback}>
+                <SystemHealth />
+              </Suspense>
             </div>
 
             {/* Advanced Features Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8 animate-slideInFromBottom">
-              <Calendar />
-              <TimeTracking />
+              <Suspense fallback={sectionFallback}>
+                <Calendar />
+                <TimeTracking />
+              </Suspense>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8 animate-slideInFromLeft">
-              <DocumentManager />
-              <WorkflowAutomation />
+              <Suspense fallback={sectionFallback}>
+                <DocumentManager />
+                <WorkflowAutomation />
+              </Suspense>
             </div>
 
             <div className="animate-slideInFromRight">
-              <IntegrationHub />
+              <Suspense fallback={sectionFallback}>
+                <IntegrationHub />
+              </Suspense>
             </div>
 
             {/* Kanban Board */}
             <div className="animate-slideInFromBottom">
-              <KanbanBoard />
+              <Suspense fallback={sectionFallback}>
+                <KanbanBoard />
+              </Suspense>
             </div>
 
             {/* AI and Advanced Analytics */}
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-8 animate-slideInFromTop">
-              <AIInsights />
-              <PredictiveAnalytics />
-            </div>
+            {canSeeProjectFinancials && (
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-8 animate-slideInFromTop">
+                <Suspense fallback={sectionFallback}>
+                  <AIInsights />
+                  <PredictiveAnalytics />
+                </Suspense>
+              </div>
+            )}
 
-            <div className="animate-slideInFromLeft">
-              <BusinessIntelligence />
-            </div>
+            {canSeeProjectFinancials && (
+              <div className="animate-slideInFromLeft">
+                <Suspense fallback={sectionFallback}>
+                  <BusinessIntelligence />
+                </Suspense>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8 animate-slideInFromRight">
-              <ComplianceMonitor />
-              <ResourceOptimization />
+              <Suspense fallback={sectionFallback}>
+                <ComplianceMonitor />
+                <ResourceOptimization />
+              </Suspense>
             </div>
 
             {/* Executive Level Components */}
-            <div className="animate-slideInFromTop">
-              <ExecutiveSummary />
-            </div>
+            {canSeeProjectFinancials && (
+              <div className="animate-slideInFromTop">
+                <Suspense fallback={sectionFallback}>
+                  <ExecutiveSummary />
+                </Suspense>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-8 animate-slideInFromBottom">
-              <StrategicPlanning />
-              <PerformanceMetrics />
+              <Suspense fallback={sectionFallback}>
+                {canSeeProjectFinancials && <StrategicPlanning />}
+                <PerformanceMetrics />
+              </Suspense>
             </div>
 
             {/* Advanced Enterprise Features */}
             <div className="animate-slideInFromLeft">
-              <AdvancedReporting />
+              <Suspense fallback={sectionFallback}>
+                <AdvancedReporting />
+              </Suspense>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8 animate-slideInFromRight">
-              <SecurityCenter />
-              <DataVisualization />
+              <Suspense fallback={sectionFallback}>
+                <SecurityCenter />
+                <DataVisualization />
+              </Suspense>
             </div>
 
             {/* Advanced Executive Dashboard */}
-            <div className="animate-slideInFromTop">
-              <AdvancedDashboard />
-            </div>
+            {canSeeProjectFinancials && (
+              <div className="animate-slideInFromTop">
+                <Suspense fallback={sectionFallback}>
+                  <AdvancedDashboard />
+                </Suspense>
+              </div>
+            )}
 
             {/* Global Command Center */}
             <div className="animate-slideInFromLeft">
-              <GlobalCommandCenter />
+              <Suspense fallback={sectionFallback}>
+                <GlobalCommandCenter />
+              </Suspense>
             </div>
 
             {/* Executive Insights */}
             <div className="animate-slideInFromRight">
-              <ExecutiveInsights />
+              <Suspense fallback={sectionFallback}>
+                <ExecutiveInsights />
+              </Suspense>
             </div>
 
             {/* Market Intelligence */}
             <div className="animate-slideInFromBottom">
-              <MarketIntelligence />
+              <Suspense fallback={sectionFallback}>
+                <MarketIntelligence />
+              </Suspense>
             </div>
 
             {/* Enterprise Features Showcase */}
             <div className="animate-slideInFromBottom">
-              <EnterpriseFeatures />
-            </div>
-
-            {/* Smart Notifications */}
-            <div className="animate-slideInFromLeft">
-              <SmartNotifications />
+              <Suspense fallback={sectionFallback}>
+                <EnterpriseFeatures />
+              </Suspense>
             </div>
 
             {/* Main Content Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8 animate-slideInFromLeft">
-              <ProjectOverview projects={projects} />
-              <TasksSummary tasks={tasks} />
-            </div>
+            {canSeeProjectFinancials ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8 animate-slideInFromLeft">
+                <ProjectOverview projects={projects} showFinancials={canSeeProjectFinancials} />
+                <TasksSummary tasks={tasks} />
+              </div>
+            ) : (
+              <div className="animate-slideInFromLeft">
+                <TasksSummary tasks={tasks} />
+              </div>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8 animate-slideInFromRight">
               <RisksSummary risks={risks} />
@@ -516,7 +637,10 @@ export const Dashboard: React.FC = () => {
             </div>
 
             {/* KPI Overview */}
-            <div className="bg-white/90 dark:bg-gray-800/90 backdrop-blur-sm rounded-2xl border border-gray-200/50 dark:border-gray-700/50 shadow-soft p-8">
+              <div className="bg-white/90 dark:bg-gray-800/90 backdrop-blur-sm rounded-2xl border border-gray-200/50 dark:border-gray-700/50 shadow-soft p-8">
+                <div className="hidden md:block" />
+                
+                <ClientsListPanel tenantAccess={tenantAccess} activeOrganization={activeOrganization} limit={6} />
               <div className="flex items-center justify-between mb-6">
                 <h3 className="text-2xl font-bold bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent">
                   Indicadores de Performance
@@ -583,7 +707,7 @@ export const Dashboard: React.FC = () => {
             </div>
 
             {/* Alert Summary */}
-            {(unreadCount > 0 || overdueTasks > 0 || criticalRisks > 0) && (
+            {(overdueTasks > 0 || criticalRisks > 0) && (
               <div className="bg-gradient-to-r from-red-50 to-orange-50 dark:from-red-900/20 dark:to-orange-900/20 border-2 border-red-200 dark:border-red-700 rounded-2xl p-6 shadow-lg animate-pulse">
                 <div className="flex items-center space-x-3 mb-4">
                   <AlertTriangle size={24} className="text-red-500" />
@@ -591,14 +715,6 @@ export const Dashboard: React.FC = () => {
                 </div>
                 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {unreadCount > 0 && (
-                    <div className="flex items-center space-x-2 text-sm">
-                      <div className="w-2 h-2 bg-red-500 rounded-full"></div>
-                      <span className="text-red-700 dark:text-red-300 font-medium">
-                        {unreadCount} notificações não lidas
-                      </span>
-                    </div>
-                  )}
                   {overdueTasks > 0 && (
                     <div className="flex items-center space-x-2 text-sm">
                       <div className="w-2 h-2 bg-orange-500 rounded-full"></div>
@@ -620,23 +736,29 @@ export const Dashboard: React.FC = () => {
             )}
           </>
         )}
-        {activeTab === 'projects' && <ProjectOverview projects={projects} />}
+        {canSeeProjectFinancials && activeTab === 'projects' && (
+          <ProjectOverview projects={projects} showFinancials={canSeeProjectFinancials} />
+        )}
         {activeTab === 'tasks' && <TasksSummary tasks={tasks} />}
         {activeTab === 'risks' && <RisksSummary risks={risks} />}
-        {activeTab === 'security' && <SecurityCenter />}
-        {activeTab === 'audit' && <AuditTrail />}
-        {activeTab === 'users' && <UserManagement />}
-        {activeTab === 'automation' && <AutomationCenter />}
-        {activeTab === 'performance' && <PerformanceMonitor />}
-        {activeTab === 'settings' && <SystemSettings />}
+        {activeTab === 'security' && <Suspense fallback={sectionFallback}><SecurityCenter /></Suspense>}
+        {activeTab === 'audit' && <Suspense fallback={sectionFallback}><AuditLogs /></Suspense>}
+        {activeTab === 'users' && <Suspense fallback={sectionFallback}><UserManagement /></Suspense>}
+        {activeTab === 'automation' && <Suspense fallback={sectionFallback}><AutomationCenter /></Suspense>}
+        {activeTab === 'performance' && <Suspense fallback={sectionFallback}><PerformanceMonitor /></Suspense>}
+        {activeTab === 'settings' && <Suspense fallback={sectionFallback}><SystemSettings /></Suspense>}
       </div>
 
       {/* Advanced Search Modal */}
-      <AdvancedSearch
-        isOpen={showAdvancedSearch}
-        onClose={() => setShowAdvancedSearch(false)}
-        onResultClick={handleAdvancedSearchResult}
-      />
+      {showAdvancedSearch && (
+        <Suspense fallback={null}>
+          <AdvancedSearch
+            isOpen={showAdvancedSearch}
+            onClose={() => setShowAdvancedSearch(false)}
+            onResultClick={handleAdvancedSearchResult}
+          />
+        </Suspense>
+      )}
 
       {/* Bulk Operations */}
       {selectedItems.length > 0 && (

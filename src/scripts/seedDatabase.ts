@@ -1,568 +1,736 @@
 import 'dotenv/config';
-import { createClient } from '@supabase/supabase-js';
+import bcrypt from 'bcrypt';
+import { transaction } from '../lib/database';
 
-const supabaseUrl = process.env.VITE_SUPABASE_URL!;
-const supabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY!;
+type SeedCompany = {
+  name: string;
+  fantasyName: string;
+  cnpj: string;
+  email: string;
+  phone: string;
+  segment: string;
+  implantedSystem: string;
+  responsibleName: string;
+};
 
-if (!supabaseUrl || !supabaseAnonKey) {
-  throw new Error('Missing Supabase environment variables');
-}
+type SeedUser = {
+  name: string;
+  email: string;
+  role: 'admin_saas' | 'project_manager' | 'consultant' | 'client_director';
+  companyKey?: 'alpha' | 'beta';
+  department?: string;
+};
 
-const supabase = createClient(supabaseUrl, supabaseAnonKey);
+const PASSWORD = 'Password1';
+
+const companiesSeed: Record<'alpha' | 'beta', SeedCompany> = {
+  alpha: {
+    name: 'Hospital Santa Maria Ltda',
+    fantasyName: 'Hospital Santa Maria',
+    cnpj: '12.345.678/0001-90',
+    email: 'contato@hospitalsantamaria.com.br',
+    phone: '(11) 3456-7890',
+    segment: 'Saude',
+    implantedSystem: 'ERP Hospitalar',
+    responsibleName: 'Mariana Souza'
+  },
+  beta: {
+    name: 'Industria ABC Ltda',
+    fantasyName: 'ABC Industria',
+    cnpj: '98.765.432/0001-10',
+    email: 'ti@abcindustria.com.br',
+    phone: '(11) 9876-5432',
+    segment: 'Industria',
+    implantedSystem: 'ERP Industrial',
+    responsibleName: 'Carlos Mendes'
+  }
+};
+
+const usersSeed: SeedUser[] = [
+  { name: 'Admin USE', email: 'admin@use.com', role: 'admin_saas', department: 'Diretoria' },
+  { name: 'Paula Gerente', email: 'paula.gerente@use.com', role: 'project_manager', companyKey: 'alpha', department: 'Implantacao' },
+  { name: 'Rafael Consultor', email: 'rafael.consultor@use.com', role: 'consultant', companyKey: 'alpha', department: 'Consultoria' },
+  { name: 'Bianca Cliente', email: 'bianca.cliente@abc.com', role: 'client_director', companyKey: 'beta', department: 'Operacoes' }
+];
+
+const slugify = (value: string) =>
+  value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 50);
+
+const tableExists = async (client: any, tableName: string) => {
+  const { rows } = await client.query(
+    `SELECT EXISTS (
+       SELECT 1
+       FROM information_schema.tables
+       WHERE table_schema = 'public'
+         AND table_name = $1
+     ) AS exists`,
+    [tableName]
+  );
+
+  return Boolean(rows[0]?.exists);
+};
+
+const columnExists = async (client: any, tableName: string, columnName: string) => {
+  const { rows } = await client.query(
+    `SELECT EXISTS (
+       SELECT 1
+       FROM information_schema.columns
+       WHERE table_schema = 'public'
+         AND table_name = $1
+         AND column_name = $2
+     ) AS exists`,
+    [tableName, columnName]
+  );
+
+  return Boolean(rows[0]?.exists);
+};
+
+const ensureCompany = async (client: any, company: SeedCompany) => {
+  const { rows } = await client.query(
+    `INSERT INTO companies (name, fantasy_name, cnpj, email, phone, address, contract_data)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ON CONFLICT (cnpj) DO UPDATE
+     SET name = EXCLUDED.name,
+         fantasy_name = EXCLUDED.fantasy_name,
+         email = EXCLUDED.email,
+         phone = EXCLUDED.phone,
+         updated_at = NOW()
+     RETURNING *`,
+    [
+      company.name,
+      company.fantasyName,
+      company.cnpj,
+      company.email,
+      company.phone,
+      JSON.stringify({
+        street: 'Endereco de exemplo',
+        city: 'Sao Paulo',
+        state: 'SP',
+        zipCode: '01000-000'
+      }),
+      JSON.stringify({
+        startDate: '2026-01-15',
+        endDate: '2026-12-31',
+        value: 450000,
+        status: 'active'
+      })
+    ]
+  );
+
+  return rows[0];
+};
+
+const ensureOrganizationStructures = async (client: any, company: any, companySeed: SeedCompany) => {
+  const hasOrganizations = await tableExists(client, 'organizations');
+  if (!hasOrganizations) {
+    return;
+  }
+
+  await client.query(
+    `INSERT INTO organizations (id, name, slug, legal_name, cnpj, email, phone, plan, status, settings)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 'growth', 'active', $8)
+     ON CONFLICT (id) DO UPDATE
+     SET name = EXCLUDED.name,
+         slug = EXCLUDED.slug,
+         legal_name = EXCLUDED.legal_name,
+         cnpj = EXCLUDED.cnpj,
+         email = EXCLUDED.email,
+         phone = EXCLUDED.phone,
+         updated_at = NOW()`,
+    [
+      company.id,
+      company.fantasy_name,
+      slugify(company.fantasy_name),
+      company.name,
+      company.cnpj,
+      company.email,
+      company.phone,
+      JSON.stringify({ seeded: true })
+    ]
+  );
+
+  if (await columnExists(client, 'companies', 'organization_id')) {
+    await client.query(
+      `UPDATE companies
+       SET organization_id = $1,
+           segment = COALESCE(segment, $2),
+           implanted_system = COALESCE(implanted_system, $3),
+           responsible_name = COALESCE(responsible_name, $4),
+           status = COALESCE(status, 'active')
+       WHERE id = $1`,
+      [company.id, companySeed.segment, companySeed.implantedSystem, companySeed.responsibleName]
+    );
+  }
+
+  if (await tableExists(client, 'clients')) {
+    await client.query(
+      `INSERT INTO clients (
+         organization_id, legacy_company_id, company, cnpj, segment, implanted_system,
+         responsible_name, phone, email, status, metadata
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'active', $10)
+       ON CONFLICT (legacy_company_id) DO UPDATE
+       SET company = EXCLUDED.company,
+           cnpj = EXCLUDED.cnpj,
+           segment = EXCLUDED.segment,
+           implanted_system = EXCLUDED.implanted_system,
+           responsible_name = EXCLUDED.responsible_name,
+           phone = EXCLUDED.phone,
+           email = EXCLUDED.email,
+           updated_at = NOW()`,
+      [
+        company.id,
+        company.id,
+        company.fantasy_name,
+        company.cnpj,
+        companySeed.segment,
+        companySeed.implantedSystem,
+        companySeed.responsibleName,
+        company.phone,
+        company.email,
+        JSON.stringify({ seeded: true })
+      ]
+    );
+  }
+};
+
+const ensureUser = async (client: any, user: SeedUser, companyId: string | null, passwordHash: string) => {
+  const { rows } = await client.query(
+    `INSERT INTO users (
+       name, email, role, avatar, company_id, permissions, is_active, last_login, password, phone, department, birth_date
+     )
+     VALUES ($1, $2, $3, $4, $5, $6, true, NOW(), $7, $8, $9, $10)
+     ON CONFLICT (email) DO UPDATE
+     SET name = EXCLUDED.name,
+         role = EXCLUDED.role,
+         company_id = EXCLUDED.company_id,
+         permissions = EXCLUDED.permissions,
+         is_active = true,
+         last_login = NOW(),
+         password = EXCLUDED.password,
+         phone = EXCLUDED.phone,
+         department = EXCLUDED.department,
+         updated_at = NOW()
+     RETURNING *`,
+    [
+      user.name,
+      user.email.toLowerCase(),
+      user.role,
+      null,
+      companyId,
+      JSON.stringify(user.role === 'admin_saas' ? ['all'] : []),
+      passwordHash,
+      '(11) 99999-0000',
+      user.department || null,
+      null
+    ]
+  );
+
+  return rows[0];
+};
+
+const ensureMembership = async (
+  client: any,
+  organizationId: string,
+  userId: string,
+  role: 'admin' | 'gestor' | 'consultor' | 'cliente',
+  isPrimary = false
+) => {
+  if (!(await tableExists(client, 'organization_memberships'))) {
+    return;
+  }
+
+  await client.query(
+    `INSERT INTO organization_memberships (organization_id, user_id, role, is_primary, permissions, preferences)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (organization_id, user_id) DO UPDATE
+     SET role = EXCLUDED.role,
+         is_primary = EXCLUDED.is_primary,
+         preferences = EXCLUDED.preferences`,
+    [
+      organizationId,
+      userId,
+      role,
+      isPrimary,
+      JSON.stringify([]),
+      JSON.stringify({ seeded: true })
+    ]
+  );
+};
+
+const ensureProject = async (client: any, input: {
+  name: string;
+  description: string;
+  companyId: string;
+  managerId: string;
+  consultantId: string;
+  systemName: string;
+}) => {
+  const existing = await client.query(
+    'SELECT id FROM projects WHERE name = $1 AND company_id = $2 LIMIT 1',
+    [input.name, input.companyId]
+  );
+
+  if (existing.rows[0]) {
+    const { rows } = await client.query(
+      `UPDATE projects
+       SET description = $1,
+           status = 'in_progress',
+           progress = 45,
+           start_date = $2,
+           end_date = $3,
+           budget = $4,
+           spent = $5,
+           manager_id = $6,
+           updated_at = NOW()
+       WHERE id = $7
+       RETURNING *`,
+      [input.description, '2026-03-01', '2026-07-30', 180000, 54000, input.managerId, existing.rows[0].id]
+    );
+
+    if (await columnExists(client, 'projects', 'organization_id')) {
+      await client.query(
+        `UPDATE projects
+         SET organization_id = $1,
+             client_id = $1,
+             system_name = $2,
+             forecast_date = end_date,
+             consultant_responsible_id = $3,
+             updated_at = NOW()
+         WHERE id = $4`,
+        [input.companyId, input.systemName, input.consultantId, existing.rows[0].id]
+      );
+    }
+
+    return rows[0];
+  }
+
+  const { rows } = await client.query(
+    `INSERT INTO projects (
+       name, description, company_id, status, progress, start_date, end_date,
+       budget, spent, manager_id, phases
+     )
+     VALUES ($1, $2, $3, 'in_progress', 45, $4, $5, $6, $7, $8, $9)
+     RETURNING *`,
+    [
+      input.name,
+      input.description,
+      input.companyId,
+      '2026-03-01',
+      '2026-07-30',
+      180000,
+      54000,
+      input.managerId,
+      JSON.stringify([
+        { id: 'kickoff', name: 'Kickoff', startDate: '2026-03-01', endDate: '2026-03-10' },
+        { id: 'config', name: 'Configuracao', startDate: '2026-03-11', endDate: '2026-05-15' },
+        { id: 'go-live', name: 'Go Live', startDate: '2026-06-20', endDate: '2026-07-30' }
+      ])
+    ]
+  );
+
+  const project = rows[0];
+
+  await client.query(
+    `INSERT INTO project_team (project_id, user_id)
+     VALUES ($1, $2), ($1, $3)
+     ON CONFLICT (project_id, user_id) DO NOTHING`,
+    [project.id, input.managerId, input.consultantId]
+  );
+
+  if (await columnExists(client, 'projects', 'organization_id')) {
+    await client.query(
+      `UPDATE projects
+       SET organization_id = $1,
+           client_id = $1,
+           system_name = $2,
+           forecast_date = end_date,
+           consultant_responsible_id = $3,
+           updated_at = NOW()
+       WHERE id = $4`,
+      [input.companyId, input.systemName, input.consultantId, project.id]
+    );
+  }
+
+  return project;
+};
+
+const ensureTask = async (client: any, input: {
+  title: string;
+  description: string;
+  projectId: string;
+  assigneeId: string;
+  reporterId: string;
+  phaseId: string;
+  status: 'pending' | 'in_progress' | 'completed';
+  priority: 'low' | 'medium' | 'high';
+  taskOrder: number;
+  estimatedHours: number;
+  actualHours: number;
+}) => {
+  const existing = await client.query(
+    'SELECT id FROM tasks WHERE title = $1 AND project_id = $2 LIMIT 1',
+    [input.title, input.projectId]
+  );
+
+  const values = [
+    input.title,
+    input.description,
+    input.status,
+    input.priority,
+    input.assigneeId,
+    input.reporterId,
+    '2026-06-15',
+    input.projectId,
+    input.phaseId,
+    input.taskOrder,
+    input.status === 'completed' ? 100 : input.status === 'in_progress' ? 60 : 10,
+    JSON.stringify(['implantacao', input.phaseId]),
+    input.estimatedHours,
+    input.actualHours
+  ];
+
+  if (existing.rows[0]) {
+    await client.query(
+      `UPDATE tasks
+       SET description = $2,
+           status = $3,
+           priority = $4,
+           assignee_id = $5,
+           reporter_id = $6,
+           due_date = $7,
+           phase_id = $9,
+           task_order = $10,
+           progress = $11,
+           tags = $12,
+           estimated_hours = $13,
+           actual_hours = $14,
+           updated_at = NOW()
+       WHERE id = $15`,
+      [...values, existing.rows[0].id]
+    );
+
+    if (await columnExists(client, 'tasks', 'organization_id')) {
+      await client.query(
+        `UPDATE tasks t
+         SET organization_id = p.organization_id,
+             client_id = p.client_id,
+             responsible_user_id = COALESCE(t.assignee_id, t.reporter_id)
+         FROM projects p
+         WHERE p.id = t.project_id
+           AND t.id = $1`,
+        [existing.rows[0].id]
+      );
+    }
+
+    return existing.rows[0].id as string;
+  }
+
+  const { rows } = await client.query(
+    `INSERT INTO tasks (
+       title, description, status, priority, assignee_id, reporter_id, due_date,
+       project_id, phase_id, task_order, progress, tags, estimated_hours, actual_hours
+     )
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+     RETURNING id`,
+    values
+  );
+
+  if (await columnExists(client, 'tasks', 'organization_id')) {
+    await client.query(
+      `UPDATE tasks t
+       SET organization_id = p.organization_id,
+           client_id = p.client_id,
+           responsible_user_id = COALESCE(t.assignee_id, t.reporter_id)
+       FROM projects p
+       WHERE p.id = t.project_id
+         AND t.id = $1`,
+      [rows[0].id]
+    );
+  }
+
+  return rows[0].id as string;
+};
+
+const ensureRisk = async (client: any, companyId: string, projectId: string, ownerId: string) => {
+  const existing = await client.query(
+    'SELECT id FROM risks WHERE title = $1 AND project_id = $2 LIMIT 1',
+    ['Resistencia do time cliente na virada', projectId]
+  );
+
+  if (existing.rows[0]) {
+    return;
+  }
+
+  await client.query(
+    `INSERT INTO risks (
+       title, description, level, status, probability, impact, risk_score,
+       mitigation, action_plan, owner_id, project_id, company_id
+     )
+     VALUES ($1, $2, 'medium', 'open', 55, 65, 35.75, $3, $4, $5, $6, $7)`,
+    [
+      'Resistencia do time cliente na virada',
+      'Existe risco de atraso no go-live por baixa adesao dos usuarios chave.',
+      'Planejar comunicacao com patrocinador e treinamento adicional.',
+      JSON.stringify(['Treinamento extra', 'Acompanhamento diario']),
+      ownerId,
+      projectId,
+      companyId
+    ]
+  );
+};
+
+const ensureTrainingModule = async (client: any, companyId: string, projectId: string, responsibleUserId: string) => {
+  const existing = await client.query(
+    'SELECT id FROM training_modules WHERE title = $1 AND company_id = $2 LIMIT 1',
+    ['Treinamento operacional inicial', companyId]
+  );
+
+  if (existing.rows[0]) {
+    return;
+  }
+
+  await client.query(
+    `INSERT INTO training_modules (
+       title, module, description, type, content, duration, company_id, project_id,
+       is_required, "order", responsible_user_id, participants, start_date, start_time,
+       create_task, create_calendar_event, create_visit
+     )
+     VALUES ($1, $2, $3, $4, $5, 90, $6, $7, true, 1, $8, $9, $10, $11, true, true, false)`,
+    [
+      'Treinamento operacional inicial',
+      'Operacao',
+      'Apresentacao dos fluxos principais do sistema implantado.',
+      'online',
+      'Material introdutorio da implantacao.',
+      companyId,
+      projectId,
+      responsibleUserId,
+      JSON.stringify(['Usuarios chave', 'Gestores']),
+      '2026-04-15',
+      '14:00'
+    ]
+  );
+};
+
+const ensureFeedback = async (client: any, companyId: string, projectId: string, userId: string) => {
+  const existing = await client.query(
+    'SELECT id FROM feedbacks WHERE title = $1 AND project_id = $2 LIMIT 1',
+    ['Kickoff bem estruturado', projectId]
+  );
+
+  if (existing.rows[0]) {
+    return;
+  }
+
+  await client.query(
+    `INSERT INTO feedbacks (
+       user_id, company_id, project_id, type, rating, title, description, category, status
+     )
+     VALUES ($1, $2, $3, 'process', 4, $4, $5, 'implantacao', 'open')`,
+    [
+      userId,
+      companyId,
+      projectId,
+      'Kickoff bem estruturado',
+      'O cliente avaliou positivamente a conducao inicial do projeto.'
+    ]
+  );
+};
+
+const ensureNotification = async (client: any, companyId: string, userId: string, projectId: string) => {
+  const existing = await client.query(
+    'SELECT id FROM notifications WHERE title = $1 AND user_id = $2 LIMIT 1',
+    ['Projeto precisa de acompanhamento', userId]
+  );
+
+  if (existing.rows[0]) {
+    return;
+  }
+
+  await client.query(
+    `INSERT INTO notifications (user_id, company_id, type, title, message, is_read, action_url)
+     VALUES ($1, $2, 'project', $3, $4, false, $5)`,
+    [
+      userId,
+      companyId,
+      'Projeto precisa de acompanhamento',
+      'Projeto Hospital Santa Maria esta com entregas em andamento nesta semana.',
+      `/projects/${projectId}`
+    ]
+  );
+};
+
+const ensureVisit = async (client: any, companyId: string, projectId: string, createdBy: string, assignedTo: string) => {
+  const existing = await client.query(
+    'SELECT id FROM visits WHERE title = $1 AND project_id = $2 LIMIT 1',
+    ['Visita de alinhamento semanal', projectId]
+  );
+
+  if (existing.rows[0]) {
+    return;
+  }
+
+  const { rows } = await client.query(
+    `INSERT INTO visits (
+       title, description, company_id, project_id, client_name, client_contact, address,
+       scheduled_date, duration, status, priority, assigned_to, created_by, notes, checklist, attachments, location
+     )
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 90, 'scheduled', 'high', $9, $10, $11, $12, '[]', $13)
+     RETURNING id`,
+    [
+      'Visita de alinhamento semanal',
+      'Revisao do cronograma, pendencias e proxima onda de treinamento.',
+      companyId,
+      projectId,
+      'Mariana Souza',
+      '(11) 3456-7890',
+      'Rua das Flores, 123 - Sao Paulo/SP',
+      new Date('2026-04-10T14:00:00.000Z').toISOString(),
+      assignedTo,
+      createdBy,
+      'Levar pauta do go-live e plano de comunicacao.',
+      JSON.stringify([
+        { id: '1', text: 'Revisar pendencias abertas', completed: false },
+        { id: '2', text: 'Validar agenda de treinamento', completed: false }
+      ]),
+      JSON.stringify({ lat: -23.5505, lng: -46.6333, formatted_address: 'Sao Paulo/SP' })
+    ]
+  );
+
+  if (await columnExists(client, 'visits', 'organization_id')) {
+    await client.query(
+      'UPDATE visits SET organization_id = $1 WHERE id = $2',
+      [companyId, rows[0].id]
+    );
+  }
+};
 
 async function seedDatabase() {
-  console.log('Starting database seeding...');
+  console.log('Starting PostgreSQL seed...');
 
-  try {
-    console.log('Inserting companies...');
-    const { data: companies, error: companiesError } = await supabase
-      .from('companies')
-      .insert([
-        {
-          name: 'Hospital Santa Maria Ltda',
-          fantasy_name: 'Hospital Santa Maria',
-          cnpj: '12.345.678/0001-90',
-          email: 'contato@hospitalsantamaria.com.br',
-          phone: '(11) 3456-7890',
-          address: {
-            street: 'Rua das Flores, 123',
-            city: 'São Paulo',
-            state: 'SP',
-            zipCode: '01234-567'
-          },
-          contract_data: {
-            startDate: '2024-01-15',
-            endDate: '2024-12-31',
-            value: 850000,
-            status: 'active'
-          }
-        },
-        {
-          name: 'Indústria ABC Ltda',
-          fantasy_name: 'ABC Indústria',
-          cnpj: '98.765.432/0001-10',
-          email: 'ti@abcindustria.com.br',
-          phone: '(11) 9876-5432',
-          address: {
-            street: 'Av. Industrial, 456',
-            city: 'São Bernardo do Campo',
-            state: 'SP',
-            zipCode: '09876-543'
-          },
-          contract_data: {
-            startDate: '2024-02-01',
-            endDate: '2024-08-31',
-            value: 450000,
-            status: 'active'
-          }
-        }
-      ])
-      .select();
+  const passwordHash = await bcrypt.hash(PASSWORD, 10);
 
-    if (companiesError) throw companiesError;
-    console.log(`✓ Inserted ${companies?.length} companies`);
+  await transaction(async (client) => {
+    const companyRows: Record<'alpha' | 'beta', any> = {
+      alpha: await ensureCompany(client, companiesSeed.alpha),
+      beta: await ensureCompany(client, companiesSeed.beta),
+    };
 
-    const company1Id = companies![0].id;
-    const company2Id = companies![1].id;
+    await ensureOrganizationStructures(client, companyRows.alpha, companiesSeed.alpha);
+    await ensureOrganizationStructures(client, companyRows.beta, companiesSeed.beta);
 
-    console.log('Inserting users...');
-    const { data: users, error: usersError } = await supabase
-      .from('users')
-      .insert([
-        {
-          name: 'Maria Silva',
-          email: 'maria.silva@erptech.com.br',
-          role: 'admin_saas',
-          avatar: 'https://images.pexels.com/photos/774909/pexels-photo-774909.jpeg?auto=compress&cs=tinysrgb&w=150&h=150&dpr=1',
-          company_id: null,
-          permissions: ['all'],
-          is_active: true,
-          last_login: new Date().toISOString()
-        },
-        {
-          name: 'João Santos',
-          email: 'joao.santos@erptech.com.br',
-          role: 'consultant',
-          company_id: null,
-          permissions: ['projects.read', 'tasks.write', 'communication.write'],
-          is_active: true,
-          last_login: new Date().toISOString()
-        },
-        {
-          name: 'Ana Costa',
-          email: 'ana.costa@erptech.com.br',
-          role: 'consultant',
-          company_id: null,
-          permissions: ['projects.read', 'tasks.write', 'training.write'],
-          is_active: true,
-          last_login: new Date().toISOString()
-        },
-        {
-          name: 'Roberto Cliente',
-          email: 'roberto@hospitalsantamaria.com.br',
-          role: 'project_manager',
-          company_id: company1Id,
-          permissions: ['projects.read', 'tasks.read', 'reports.read'],
-          is_active: true,
-          last_login: new Date().toISOString()
-        },
-        {
-          name: 'Carlos Diretor',
-          email: 'carlos@abcindustria.com.br',
-          role: 'client_director',
-          company_id: company2Id,
-          permissions: ['projects.read', 'reports.read', 'costs.read'],
-          is_active: true,
-          last_login: new Date().toISOString()
-        }
-      ])
-      .select();
+    const userRows: Record<string, any> = {};
+    const hasUserOrganizationId = await columnExists(client, 'users', 'organization_id');
+    const hasUserAccessScope = await columnExists(client, 'users', 'access_scope');
 
-    if (usersError) throw usersError;
-    console.log(`✓ Inserted ${users?.length} users`);
+    for (const user of usersSeed) {
+      const companyId = user.companyKey ? companyRows[user.companyKey].id : null;
+      const savedUser = await ensureUser(client, user, companyId, passwordHash);
+      userRows[user.email] = savedUser;
 
-    const mariaId = users![0].id;
-    const joaoId = users![1].id;
-    const anaId = users![2].id;
-    const robertoId = users![3].id;
-
-    console.log('Inserting projects...');
-    const { data: projects, error: projectsError } = await supabase
-      .from('projects')
-      .insert([
-        {
-          name: 'ERP Implantação - Hospital Santa Maria',
-          description: 'Implementação completa do sistema ERP para gestão hospitalar',
-          company_id: company1Id,
-          status: 'in_progress',
-          progress: 75,
-          start_date: '2024-01-15',
-          end_date: '2024-06-30',
-          budget: 850000,
-          spent: 620000,
-          manager_id: mariaId,
-          phases: [
-            {
-              id: 'phase1',
-              name: 'Análise e Planejamento',
-              description: 'Levantamento de requisitos e planejamento da implementação',
-              status: 'completed',
-              progress: 100,
-              startDate: '2024-01-15',
-              endDate: '2024-02-15',
-              tasks: [],
-              dependencies: []
-            },
-            {
-              id: 'phase2',
-              name: 'Configuração do Sistema',
-              description: 'Configuração inicial dos módulos do ERP',
-              status: 'in_progress',
-              progress: 80,
-              startDate: '2024-02-16',
-              endDate: '2024-04-15',
-              tasks: [],
-              dependencies: ['phase1']
-            },
-            {
-              id: 'phase3',
-              name: 'Migração de Dados',
-              description: 'Migração dos dados do sistema legado',
-              status: 'in_progress',
-              progress: 60,
-              startDate: '2024-03-01',
-              endDate: '2024-05-15',
-              tasks: [],
-              dependencies: ['phase2']
-            }
-          ]
-        },
-        {
-          name: 'Sistema Financeiro - Indústria ABC',
-          description: 'Implementação do módulo financeiro do ERP',
-          company_id: company2Id,
-          status: 'review',
-          progress: 90,
-          start_date: '2024-02-01',
-          end_date: '2024-05-15',
-          budget: 450000,
-          spent: 425000,
-          manager_id: mariaId,
-          phases: [
-            {
-              id: 'phase1',
-              name: 'Configuração Financeira',
-              description: 'Setup do módulo financeiro',
-              status: 'completed',
-              progress: 100,
-              startDate: '2024-02-01',
-              endDate: '2024-03-15',
-              tasks: [],
-              dependencies: []
-            },
-            {
-              id: 'phase2',
-              name: 'Testes e Homologação',
-              description: 'Testes do sistema financeiro',
-              status: 'in_progress',
-              progress: 85,
-              startDate: '2024-03-16',
-              endDate: '2024-04-30',
-              tasks: [],
-              dependencies: ['phase1']
-            }
-          ]
-        }
-      ])
-      .select();
-
-    if (projectsError) throw projectsError;
-    console.log(`✓ Inserted ${projects?.length} projects`);
-
-    const project1Id = projects![0].id;
-    const project2Id = projects![1].id;
-
-    console.log('Inserting project team members...');
-    await supabase.from('project_team').insert([
-      { project_id: project1Id, user_id: joaoId },
-      { project_id: project1Id, user_id: anaId },
-      { project_id: project2Id, user_id: joaoId }
-    ]);
-    console.log('✓ Inserted project team members');
-
-    console.log('Inserting tasks...');
-    const { data: tasks, error: tasksError } = await supabase
-      .from('tasks')
-      .insert([
-        {
-          title: 'Migração de dados financeiros',
-          description: 'Transferir dados históricos do sistema legado para o novo ERP',
-          status: 'in_progress',
-          priority: 'high',
-          assignee_id: joaoId,
-          reporter_id: mariaId,
-          due_date: '2024-03-15',
-          project_id: project1Id,
-          phase_id: 'phase3',
-          progress: 60,
-          tags: ['migração', 'dados', 'financeiro'],
-          estimated_hours: 40,
-          actual_hours: 28
-        },
-        {
-          title: 'Configuração módulo RH',
-          description: 'Setup inicial do módulo de recursos humanos',
-          status: 'completed',
-          priority: 'medium',
-          assignee_id: anaId,
-          reporter_id: mariaId,
-          due_date: '2024-03-10',
-          project_id: project1Id,
-          phase_id: 'phase2',
-          progress: 100,
-          tags: ['configuração', 'rh'],
-          estimated_hours: 24,
-          actual_hours: 22
-        },
-        {
-          title: 'Treinamento usuários finais',
-          description: 'Capacitação da equipe do cliente no novo sistema',
-          status: 'pending',
-          priority: 'critical',
-          assignee_id: mariaId,
-          reporter_id: robertoId,
-          due_date: '2024-03-20',
-          project_id: project1Id,
-          progress: 0,
-          tags: ['treinamento', 'usuários'],
-          estimated_hours: 16,
-          actual_hours: 0
-        }
-      ])
-      .select();
-
-    if (tasksError) throw tasksError;
-    console.log(`✓ Inserted ${tasks?.length} tasks`);
-
-    const task1Id = tasks![0].id;
-
-    console.log('Inserting task comments...');
-    await supabase.from('task_comments').insert([
-      {
-        task_id: task1Id,
-        content: 'Iniciando a migração dos dados de contas a pagar',
-        author_id: joaoId
+      if (hasUserOrganizationId && hasUserAccessScope) {
+        await client.query(
+          'UPDATE users SET organization_id = $1, access_scope = COALESCE(access_scope, $2) WHERE id = $3',
+          [companyId, user.role === 'client_director' ? 'client' : 'internal', savedUser.id]
+        );
+      } else if (hasUserOrganizationId) {
+        await client.query(
+          'UPDATE users SET organization_id = $1 WHERE id = $2',
+          [companyId, savedUser.id]
+        );
       }
-    ]);
-    console.log('✓ Inserted task comments');
+    }
 
-    console.log('Inserting risks...');
-    const { data: risks, error: risksError } = await supabase
-      .from('risks')
-      .insert([
-        {
-          title: 'Atraso na migração de dados',
-          description: 'Complexidade dos dados legados maior que o esperado',
-          level: 'high',
-          status: 'mitigating',
-          probability: 70,
-          impact: 80,
-          risk_score: 56,
-          mitigation: 'Equipe adicional alocada para análise de dados. Desenvolvimento de scripts automatizados.',
-          action_plan: [
-            {
-              id: 'ap1',
-              description: 'Contratar consultor especialista em migração',
-              responsible: { id: mariaId, name: 'Maria Silva' },
-              dueDate: '2024-03-12',
-              status: 'in_progress',
-              createdAt: new Date().toISOString()
-            },
-            {
-              id: 'ap2',
-              description: 'Desenvolver scripts de validação automática',
-              responsible: { id: joaoId, name: 'João Santos' },
-              dueDate: '2024-03-15',
-              status: 'pending',
-              createdAt: new Date().toISOString()
-            }
-          ],
-          owner_id: mariaId,
-          project_id: project1Id,
-          company_id: company1Id
-        },
-        {
-          title: 'Resistência da equipe cliente',
-          description: 'Possível resistência à mudança por parte dos usuários',
-          level: 'medium',
-          status: 'identified',
-          probability: 50,
-          impact: 60,
-          risk_score: 30,
-          mitigation: 'Plano de comunicação e treinamento intensivo em desenvolvimento',
-          action_plan: [
-            {
-              id: 'ap3',
-              description: 'Criar plano de comunicação detalhado',
-              responsible: { id: anaId, name: 'Ana Costa' },
-              dueDate: '2024-03-18',
-              status: 'pending',
-              createdAt: new Date().toISOString()
-            }
-          ],
-          owner_id: mariaId,
-          project_id: project1Id,
-          company_id: company1Id
-        }
-      ])
-      .select();
+    const alphaManager = userRows['paula.gerente@use.com'];
+    const alphaConsultant = userRows['rafael.consultor@use.com'];
+    const betaClient = userRows['bianca.cliente@abc.com'];
+    const adminUser = userRows['admin@use.com'];
 
-    if (risksError) throw risksError;
-    console.log(`✓ Inserted ${risks?.length} risks`);
+    await ensureMembership(client, companyRows.alpha.id, alphaManager.id, 'gestor', true);
+    await ensureMembership(client, companyRows.alpha.id, alphaConsultant.id, 'consultor');
+    await ensureMembership(client, companyRows.alpha.id, adminUser.id, 'admin');
+    await ensureMembership(client, companyRows.beta.id, betaClient.id, 'cliente', true);
+    await ensureMembership(client, companyRows.beta.id, adminUser.id, 'admin');
 
-    console.log('Inserting messages...');
-    const { data: messages, error: messagesError } = await supabase
-      .from('messages')
-      .insert([
-        {
-          content: 'A migração dos dados financeiros está 60% concluída. Encontramos algumas inconsistências que estão sendo tratadas.',
-          sender_id: joaoId,
-          type: 'text',
-          project_id: project1Id,
-          company_id: company1Id,
-          is_read: false
-        },
-        {
-          content: 'Excelente! Precisamos agendar uma reunião para revisar os dados antes do go-live. @Roberto Cliente',
-          sender_id: mariaId,
-          type: 'mention',
-          project_id: project1Id,
-          company_id: company1Id,
-          is_read: true
-        },
-        {
-          content: 'O treinamento da equipe foi agendado para a próxima semana. Preparei o material de apoio.',
-          sender_id: anaId,
-          type: 'text',
-          project_id: project1Id,
-          company_id: company1Id,
-          is_read: true
-        }
-      ])
-      .select();
+    const alphaProject = await ensureProject(client, {
+      name: 'Implantacao ERP Hospital Santa Maria',
+      description: 'Projeto principal de implantacao, treinamento e acompanhamento de go-live.',
+      companyId: companyRows.alpha.id,
+      managerId: alphaManager.id,
+      consultantId: alphaConsultant.id,
+      systemName: companiesSeed.alpha.implantedSystem
+    });
 
-    if (messagesError) throw messagesError;
-    console.log(`✓ Inserted ${messages?.length} messages`);
+    const betaProject = await ensureProject(client, {
+      name: 'Implantacao ERP ABC Industria',
+      description: 'Projeto de implantacao industrial com foco em producao e controladoria.',
+      companyId: companyRows.beta.id,
+      managerId: adminUser.id,
+      consultantId: betaClient.id,
+      systemName: companiesSeed.beta.implantedSystem
+    });
 
-    const message1Id = messages![0].id;
-    const message2Id = messages![1].id;
-    const message3Id = messages![2].id;
+    await ensureTask(client, {
+      title: 'Mapear processo de faturamento',
+      description: 'Levantar regras atuais e alinhar parametrizacao do modulo financeiro.',
+      projectId: alphaProject.id,
+      assigneeId: alphaConsultant.id,
+      reporterId: alphaManager.id,
+      phaseId: 'kickoff',
+      status: 'in_progress',
+      priority: 'high',
+      taskOrder: 1,
+      estimatedHours: 12,
+      actualHours: 6
+    });
 
-    console.log('Inserting message recipients...');
-    await supabase.from('message_recipients').insert([
-      { message_id: message1Id, user_id: mariaId },
-      { message_id: message1Id, user_id: robertoId },
-      { message_id: message2Id, user_id: joaoId },
-      { message_id: message2Id, user_id: robertoId },
-      { message_id: message3Id, user_id: mariaId }
-    ]);
-    console.log('✓ Inserted message recipients');
+    await ensureTask(client, {
+      title: 'Preparar base de treinamento',
+      description: 'Criar ambiente com massa de dados para treinamento operacional.',
+      projectId: alphaProject.id,
+      assigneeId: alphaConsultant.id,
+      reporterId: alphaManager.id,
+      phaseId: 'config',
+      status: 'pending',
+      priority: 'medium',
+      taskOrder: 2,
+      estimatedHours: 8,
+      actualHours: 0
+    });
 
-    console.log('Inserting message mentions...');
-    await supabase.from('message_mentions').insert([
-      { message_id: message2Id, user_id: robertoId }
-    ]);
-    console.log('✓ Inserted message mentions');
+    await ensureTask(client, {
+      title: 'Validar estrutura fiscal',
+      description: 'Revisar regras tributarias antes da virada assistida.',
+      projectId: betaProject.id,
+      assigneeId: adminUser.id,
+      reporterId: betaClient.id,
+      phaseId: 'config',
+      status: 'pending',
+      priority: 'high',
+      taskOrder: 1,
+      estimatedHours: 10,
+      actualHours: 0
+    });
 
-    console.log('Inserting training modules...');
-    const { data: trainingModules, error: trainingError } = await supabase
-      .from('training_modules')
-      .insert([
-        {
-          title: 'Introdução ao Sistema ERP',
-          description: 'Módulo introdutório sobre conceitos básicos do ERP',
-          type: 'video',
-          content: 'https://example.com/video1',
-          duration: 30,
-          company_id: company1Id,
-          project_id: project1Id,
-          is_required: true,
-          order: 1
-        },
-        {
-          title: 'Módulo Financeiro - Básico',
-          description: 'Treinamento básico do módulo financeiro',
-          type: 'interactive',
-          content: 'Conteúdo interativo sobre o módulo financeiro',
-          duration: 45,
-          company_id: company1Id,
-          project_id: project1Id,
-          is_required: true,
-          order: 2
-        },
-        {
-          title: 'Avaliação Final',
-          description: 'Teste de conhecimento sobre o sistema',
-          type: 'quiz',
-          content: 'Quiz com 20 questões sobre o sistema ERP',
-          duration: 20,
-          company_id: company1Id,
-          project_id: project1Id,
-          is_required: true,
-          order: 3
-        }
-      ])
-      .select();
+    await ensureRisk(client, companyRows.alpha.id, alphaProject.id, alphaManager.id);
+    await ensureTrainingModule(client, companyRows.alpha.id, alphaProject.id, alphaConsultant.id);
+    await ensureFeedback(client, companyRows.alpha.id, alphaProject.id, alphaManager.id);
+    await ensureNotification(client, companyRows.alpha.id, alphaManager.id, alphaProject.id);
+    await ensureVisit(client, companyRows.alpha.id, alphaProject.id, alphaManager.id, alphaConsultant.id);
+  });
 
-    if (trainingError) throw trainingError;
-    console.log(`✓ Inserted ${trainingModules?.length} training modules`);
-
-    console.log('Inserting feedbacks...');
-    const { data: feedbacks, error: feedbacksError } = await supabase
-      .from('feedbacks')
-      .insert([
-        {
-          user_id: robertoId,
-          company_id: company1Id,
-          project_id: project1Id,
-          type: 'satisfaction',
-          rating: 4,
-          title: 'Ótimo progresso no projeto',
-          description: 'A equipe está muito bem organizada e o sistema está ficando excelente.',
-          category: 'project_management',
-          status: 'open'
-        }
-      ])
-      .select();
-
-    if (feedbacksError) throw feedbacksError;
-    console.log(`✓ Inserted ${feedbacks?.length} feedbacks`);
-
-    console.log('Inserting notifications...');
-    const { data: notifications, error: notificationsError } = await supabase
-      .from('notifications')
-      .insert([
-        {
-          user_id: mariaId,
-          company_id: company1Id,
-          type: 'deadline_approaching',
-          title: 'Prazo se aproximando',
-          message: 'A tarefa "Migração de dados financeiros" vence em 2 dias',
-          is_read: false,
-          action_url: '/tasks/1'
-        },
-        {
-          user_id: robertoId,
-          company_id: company1Id,
-          type: 'message_received',
-          title: 'Nova mensagem',
-          message: 'Maria Silva mencionou você em uma mensagem',
-          is_read: false,
-          action_url: '/communication'
-        },
-        {
-          user_id: mariaId,
-          company_id: company1Id,
-          type: 'risk_identified',
-          title: 'Novo risco identificado',
-          message: 'Um novo risco de nível alto foi identificado no projeto',
-          is_read: true,
-          action_url: '/risks/2'
-        }
-      ])
-      .select();
-
-    if (notificationsError) throw notificationsError;
-    console.log(`✓ Inserted ${notifications?.length} notifications`);
-
-    console.log('Inserting audit logs...');
-    await supabase.from('audit_logs').insert([
-      {
-        user_id: mariaId,
-        company_id: company1Id,
-        action: 'task.update',
-        resource: 'task',
-        resource_id: task1Id,
-        details: {
-          field: 'progress',
-          oldValue: 50,
-          newValue: 60
-        },
-        ip_address: '192.168.1.100',
-        user_agent: 'Mozilla/5.0...'
-      },
-      {
-        user_id: joaoId,
-        company_id: company1Id,
-        action: 'message.send',
-        resource: 'message',
-        resource_id: message1Id,
-        details: {
-          projectId: project1Id,
-          recipients: [mariaId, robertoId]
-        },
-        ip_address: '192.168.1.101',
-        user_agent: 'Mozilla/5.0...'
-      }
-    ]);
-    console.log('✓ Inserted audit logs');
-
-    console.log('\n✅ Database seeding completed successfully!');
-    console.log('\nSummary:');
-    console.log(`- Companies: ${companies?.length}`);
-    console.log(`- Users: ${users?.length}`);
-    console.log(`- Projects: ${projects?.length}`);
-    console.log(`- Tasks: ${tasks?.length}`);
-    console.log(`- Risks: ${risks?.length}`);
-    console.log(`- Messages: ${messages?.length}`);
-    console.log(`- Training Modules: ${trainingModules?.length}`);
-    console.log(`- Feedbacks: ${feedbacks?.length}`);
-    console.log(`- Notifications: ${notifications?.length}`);
-
-  } catch (error) {
-    console.error('Error seeding database:', error);
-    throw error;
-  }
+  console.log('Seed completed successfully.');
+  console.log(`Default password for seeded users: ${PASSWORD}`);
 }
 
-seedDatabase();
+void seedDatabase().catch((error) => {
+  console.error('Error seeding PostgreSQL:', error);
+  process.exit(1);
+});
